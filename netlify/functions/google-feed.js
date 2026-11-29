@@ -9,6 +9,7 @@
 // SUPABASE_ANON_KEY -> chave anon do projeto
 
 const https = require('https');
+const { produtoEsgotado } = require('../lib/ofertas');
 
 const SUPA_URL_PADRAO = 'https://dprloosfnttdhibsihfk.supabase.co';
 const SUPA_KEY_PADRAO = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwcmxvb3NmbnR0ZGhpYnNpaGZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNTc1MTQsImV4cCI6MjA5MjYzMzUxNH0.l6orZE8J77wTU0hKbDV2F7FvYbLB1DOEKqKDpnFlQ2k';
@@ -116,7 +117,7 @@ function itemParaXml(p) {
     '      <link>' + link + '</link>',
     imagemPrincipal ? '      <g:image_link>' + imagemPrincipal + '</g:image_link>' : '',
     imagensExtra,
-    '      <g:availability>in_stock</g:availability>',
+    '      <g:availability>' + (produtoEsgotado(p) ? 'out_of_stock' : 'in_stock') + '</g:availability>',
     precoTag,
     '      <g:condition>new</g:condition>',
     '      <g:brand>' + escapeXml(marca) + '</g:brand>',

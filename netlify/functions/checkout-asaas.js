@@ -101,6 +101,7 @@ exports.handler = async function(event) {
     // Do navegador so aproveitamos ids, quantidades, cupom e forma de pagamento.
     const calc = await calcularPedido({ items: body.items, cupom: body.cupom, forma: acao === 'pix' ? 'pix' : 'cartao', frete: body.frete });
     if (body.cupom && calc.cupom && !calc.cupom.valido) throw new Error(calc.cupom.erro || 'Cupom invalido');
+    if (calc.estoque_problemas && calc.estoque_problemas.length) throw new Error(calc.estoque_problemas.map(function (x) { return x.mensagem; }).join(' '));
     const items = calc.linhas.map(function(l) {
       const it = { id: l.id, nome: l.nome, preco: l.preco, qtd: l.qtd };
       if (l.voltagem) it.voltagem = l.voltagem;

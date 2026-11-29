@@ -50,6 +50,7 @@ exports.handler = async function(event, context) {
     // Preco, cupom, combo e brinde: calculados no servidor a partir do banco.
     // (O desconto do Pix nao vale no PayPal.)
     const calc = await calcularPedido({ items: body.items, cupom: body.cupom, forma: 'paypal', frete: body.frete });
+    if (calc.estoque_problemas && calc.estoque_problemas.length) throw new Error(calc.estoque_problemas.map(function (x) { return x.mensagem; }).join(' '));
     if (body.cupom && calc.cupom && !calc.cupom.valido) throw new Error(calc.cupom.erro || 'Cupom invalido');
     const items = calc.linhas.map(function(l) {
       const it = { id: l.id, nome: l.nome, preco: l.preco, qtd: l.qtd };
