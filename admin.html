@@ -458,7 +458,7 @@
         <select id="f-cat">
           <option value="">Selecione...</option>
           <option value="Cafeteiras">Cafeteiras</option>
-          <option value="Higiene">Higiene</option>
+          <option value="Saúde e Beleza">Saúde e Beleza</option>
           <option value="Cozinha">Cozinha</option>
           <option value="Casa inteligente">Casa inteligente</option>
           <option value="Eletrônicos">Eletrônicos</option>
@@ -837,6 +837,7 @@
       });
       produtos = await res.json();
       if (!Array.isArray(produtos)) { mostrarToast('Erro ao carregar produtos', 'vermelho'); produtos = []; }
+      produtos.forEach(p => { if (p.categoria === 'Higiene') p.categoria = 'Saúde e Beleza'; });
       renderizarTabela(produtos);
       atualizarStats();
     } catch(e) {
@@ -860,7 +861,7 @@
         </div>`;
       return;
     }
-    const emojiCat = { 'Cafeteiras':'☕','Higiene':'🪥','Cozinha':'🍳','Casa inteligente':'💡','Eletrônicos':'🔌','Limpeza':'🧹','Climatização':'❄️','Ferramentas':'🛠️','Entretenimento':'🎮' };
+    const emojiCat = { 'Cafeteiras':'☕','Saúde e Beleza':'💄','Cozinha':'🍳','Casa inteligente':'💡','Eletrônicos':'🔌','Limpeza':'🧹','Climatização':'❄️','Ferramentas':'🛠️','Entretenimento':'🎮' };
     document.getElementById('tabela-corpo').innerHTML = `
       <table>
         <thead>

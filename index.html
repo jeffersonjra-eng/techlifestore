@@ -217,7 +217,7 @@
     <div class="secao-titulo"><h2>Categorias</h2><a href="#">Ver todas →</a></div>
     <div class="categorias-grid">
       <div class="categoria-card" onclick="filtrarCategoria('Cafeteiras')"><img class="cat-img" src="categorias/cat-cafeteiras.webp" alt="" width="72" height="72" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="cat-emoji" style="display:none">☕</div><p>Cafeteiras</p></div>
-      <div class="categoria-card" onclick="filtrarCategoria('Higiene')"><img class="cat-img" src="categorias/cat-higiene.webp" alt="" width="72" height="72" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="cat-emoji" style="display:none">🪥</div><p>Higiene</p></div>
+      <div class="categoria-card" onclick="filtrarCategoria('Saúde e Beleza')"><img class="cat-img" src="categorias/cat-higiene.webp" alt="" width="72" height="72" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="cat-emoji" style="display:none">💄</div><p>Saúde e Beleza</p></div>
       <div class="categoria-card" onclick="filtrarCategoria('Cozinha')"><img class="cat-img" src="categorias/cat-cozinha.webp" alt="" width="72" height="72" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="cat-emoji" style="display:none">🍳</div><p>Cozinha</p></div>
       <div class="categoria-card" onclick="filtrarCategoria('Casa inteligente')"><img class="cat-img" src="categorias/cat-casa-inteligente.webp" alt="" width="72" height="72" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="cat-emoji" style="display:none">💡</div><p>Casa inteligente</p></div>
       <div class="categoria-card" onclick="filtrarCategoria('Eletrônicos')"><img class="cat-img" src="categorias/cat-eletronicos.webp" alt="" width="72" height="72" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><div class="cat-emoji" style="display:none">🔌</div><p>Eletrônicos</p></div>
@@ -403,7 +403,7 @@
     }
 
     var SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwcmxvb3NmbnR0ZGhpYnNpaGZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNTc1MTQsImV4cCI6MjA5MjYzMzUxNH0.l6orZE8J77wTU0hKbDV2F7FvYbLB1DOEKqKDpnFlQ2k';
-    var emojiCat = {'Cafeteiras':'☕','Higiene':'🪥','Cozinha':'🍳','Casa inteligente':'💡','Eletrônicos':'🔌','Limpeza':'🧹','Climatização':'❄️','Ferramentas':'🛠️','Entretenimento':'🎮'};
+    var emojiCat = {'Cafeteiras':'☕','Saúde e Beleza':'💄','Cozinha':'🍳','Casa inteligente':'💡','Eletrônicos':'🔌','Limpeza':'🧹','Climatização':'❄️','Ferramentas':'🛠️','Entretenimento':'🎮'};
     var todosProdutos = [];
 
     // ── CARRINHO ──
@@ -523,6 +523,7 @@
         });
         todosProdutos = await res.json();
         if (!Array.isArray(todosProdutos)) todosProdutos = [];
+        todosProdutos.forEach(function(p){ if (p.categoria === 'Higiene') p.categoria = 'Saúde e Beleza'; });
         renderProdutos(todosProdutos);
         renderGrid('cozinha-grid', todosProdutos.filter(function(p){ return p.categoria === 'Cozinha'; }), 'Em breve novidades para a cozinha!');
       } catch(e) {

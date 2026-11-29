@@ -303,7 +303,7 @@
   }
 
   const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwcmxvb3NmbnR0ZGhpYnNpaGZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNTc1MTQsImV4cCI6MjA5MjYzMzUxNH0.l6orZE8J77wTU0hKbDV2F7FvYbLB1DOEKqKDpnFlQ2k';
-  const emojiCat = {'Cafeteiras':'☕','Higiene':'🪥','Cozinha':'🍳','Casa inteligente':'💡','Eletrônicos':'🔌','Limpeza':'🧹','Climatização':'❄️','Ferramentas':'🛠️','Entretenimento':'🎮'};
+  const emojiCat = {'Cafeteiras':'☕','Saúde e Beleza':'💄','Cozinha':'🍳','Casa inteligente':'💡','Eletrônicos':'🔌','Limpeza':'🧹','Climatização':'❄️','Ferramentas':'🛠️','Entretenimento':'🎮'};
 
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
@@ -317,6 +317,7 @@
       const dados = await res.json();
       if (!dados || dados.length === 0) { window.location.href = 'index.html'; return; }
       const p = dados[0];
+      if (p.categoria === 'Higiene') p.categoria = 'Saúde e Beleza';
 
       // Breadcrumb
       document.getElementById('bread-cat').textContent = p.categoria || 'Produtos';
