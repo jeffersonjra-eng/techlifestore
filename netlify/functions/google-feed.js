@@ -107,7 +107,7 @@ function itemParaXml(p) {
     ? '      <g:price>' + formatarPreco(precoAntigo) + '</g:price>\n      <g:sale_price>' + formatarPreco(precoAtual) + '</g:sale_price>'
     : '      <g:price>' + formatarPreco(precoAtual) + '</g:price>';
 
-  const categoria = escapeXml(p.categoria || '');
+  const categoria = escapeXml(p.categoria === 'Higiene' ? 'Saúde e Beleza' : (p.categoria || ''));
 
   return [
     '    <item>',
