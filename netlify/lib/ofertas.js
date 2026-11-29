@@ -82,7 +82,8 @@ function variacoesDe(p) {
   }).map(function (x) {
     let un = Math.floor(Number(x.unidades));
     if (!(un >= 1)) un = 1;
-    return { id: String(x.id), nome: String(x.nome).trim().substring(0, 60), preco: Number(x.preco), unidades: Math.min(un, 99) };
+    // estoque proprio da opcao (null = usa o estoque geral do produto)
+    return { id: String(x.id), nome: String(x.nome).trim().substring(0, 60), preco: Number(x.preco), unidades: Math.min(un, 99), estoque: numOuNull(x.estoque) };
   });
 }
 
@@ -117,8 +118,8 @@ function estoqueDe(p, voltagem) {
   if (p.voltagem === '127V/220V' && voltagem && ev && numOuNull(ev[voltagem]) !== null) return numOuNull(ev[voltagem]);
   return numOuNull(p.estoque);
 }
-// Produto sem nenhuma unidade para vender (em qualquer voltagem).
-function produtoEsgotado(p) {
+// Produto sem nenhuma unidade para vender (em qualquer voltagem), ignorando variacoes.
+function produtoEsgotadoBase(p) {
   if (!p) return false;
   const ev = estoqueVoltagemDe(p);
   if (p.voltagem === '127V/220V' && ev && numOuNull(ev['127V']) !== null && numOuNull(ev['220V']) !== null) {
@@ -126,6 +127,21 @@ function produtoEsgotado(p) {
   }
   const e = numOuNull(p.estoque);
   return e !== null && e <= 0;
+}
+// Opcao (variacao) sem como vender: estoque proprio zerado, ou sem estoque proprio e o geral nao cobre.
+function variacaoEsgotada(p, v) {
+  if (v.estoque !== null) return v.estoque <= 0;
+  if (produtoEsgotadoBase(p)) return true;
+  const ev = estoqueVoltagemDe(p);
+  if (p.voltagem === '127V/220V' && ev && (numOuNull(ev['127V']) !== null || numOuNull(ev['220V']) !== null)) return false;
+  const e = numOuNull(p.estoque);
+  return e !== null && v.unidades > e;
+}
+function produtoEsgotado(p) {
+  if (!p) return false;
+  const vars = variacoesDe(p);
+  if (vars.length) return vars.every(function (v) { return variacaoEsgotada(p, v); });
+  return produtoEsgotadoBase(p);
 }
 
 function itensCombo(o) {
@@ -237,18 +253,29 @@ async function calcularPedido(entrada) {
   });
 
   // ---- estoque: o pedido nao pode pedir mais do que existe ----
+  // Opcao com estoque proprio conta so a quantidade da opcao; as demais gastam do estoque geral (qtd x unidades).
   const usoEstoque = {};
+  const nomesEstoque = {};
   linhas.forEach(function (l) {
-    const chave = l.id + '|' + (l.voltagem || '');
-    usoEstoque[chave] = (usoEstoque[chave] || 0) + l.qtd * (l.unidades || 1);
+    const p = produtos[l.id];
+    const v = l.variacao ? variacoesDe(p).find(function (x) { return x.id === l.variacao; }) : null;
+    if (v && v.estoque !== null) {
+      const chave = l.id + '|' + '|' + v.id;
+      usoEstoque[chave] = (usoEstoque[chave] || 0) + l.qtd;
+      nomesEstoque[chave] = { disp: v.estoque, nome: String((p && p.Nome) || 'Produto') + ' - ' + v.nome, volt: '' };
+    } else {
+      const chave = l.id + '|' + (l.voltagem || '') + '|';
+      usoEstoque[chave] = (usoEstoque[chave] || 0) + l.qtd * (l.unidades || 1);
+    }
   });
   const estoqueProblemas = [];
   Object.keys(usoEstoque).forEach(function (chave) {
     const partes = chave.split('|');
     const p = produtos[partes[0]];
-    const disp = estoqueDe(p, partes[1]);
+    const extra = nomesEstoque[chave];
+    const disp = extra ? extra.disp : estoqueDe(p, partes[1]);
     if (disp === null || usoEstoque[chave] <= disp) return;
-    const nomeBase = String((p && p.Nome) || 'Produto') + (partes[1] ? ' (' + partes[1] + ')' : '');
+    const nomeBase = extra ? extra.nome : String((p && p.Nome) || 'Produto') + (partes[1] ? ' (' + partes[1] + ')' : '');
     estoqueProblemas.push({
       id: partes[0], voltagem: partes[1] || '', nome: nomeBase, disponivel: disp, pedido: usoEstoque[chave],
       mensagem: disp <= 0 ? nomeBase + ' está esgotado.' : 'Restam apenas ' + disp + ' unidade(s) de ' + nomeBase + '.'
