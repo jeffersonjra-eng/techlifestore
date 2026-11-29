@@ -55,6 +55,19 @@ function chamar(path, method, payload, extraHeaders) {
   });
 }
 
+// Baixa o estoque dos itens de um pedido pago (funcao SQL baixar_estoque_pedido, que
+// baixa uma unica vez por pedido). Melhor esforco: nunca bloqueia pagamento/webhook.
+// Se o SQL de estoque (scripts/sql/estoque_banners.sql) ainda nao foi aplicado, so registra no log.
+async function baixarEstoque(referencia) {
+  if (!referencia || !REFERENCIA_OK.test(String(referencia))) return;
+  try {
+    const r = await chamar('/rpc/baixar_estoque_pedido', 'POST', { p_ref: String(referencia) });
+    if (r.status !== 200 && r.status !== 204) {
+      console.error('Baixa de estoque nao aplicada (' + r.status + '): ' + (r.body && r.body.message ? r.body.message : ''));
+    }
+  } catch (e) { console.error('Baixa de estoque falhou: ' + e.message); }
+}
+
 // Cria ou atualiza (merge) um pedido pela referencia unica.
 // Usado tanto para o "rascunho" de carrinho abandonado quanto para
 // oficializar um pedido real - sempre a mesma linha, identificada por referencia.
@@ -72,7 +85,9 @@ async function salvarPedido(dados) {
   if (r.status !== 200 && r.status !== 201) {
     throw new Error('Falha ao salvar pedido: ' + (r.body && r.body.message ? r.body.message : JSON.stringify(r.body)));
   }
-  return Array.isArray(r.body) ? r.body[0] : r.body;
+  const salvo = Array.isArray(r.body) ? r.body[0] : r.body;
+  if (dados.status === 'pago') await baixarEstoque(dados.referencia);
+  return salvo;
 }
 
 async function atualizarPorReferencia(referencia, patch) {
@@ -80,6 +95,7 @@ async function atualizarPorReferencia(referencia, patch) {
   if (r.status !== 200 && r.status !== 204) {
     throw new Error('Falha ao atualizar pedido: ' + (r.body && r.body.message ? r.body.message : JSON.stringify(r.body)));
   }
+  if (patch && patch.status === 'pago') await baixarEstoque(referencia);
   return Array.isArray(r.body) ? r.body[0] : null;
 }
 
@@ -88,7 +104,9 @@ async function atualizarPorGatewayId(gatewayId, patch) {
   if (r.status !== 200 && r.status !== 204) {
     throw new Error('Falha ao atualizar pedido: ' + (r.body && r.body.message ? r.body.message : JSON.stringify(r.body)));
   }
-  return Array.isArray(r.body) ? r.body[0] : null;
+  const linha = Array.isArray(r.body) ? r.body[0] : null;
+  if (patch && patch.status === 'pago' && linha) await baixarEstoque(linha.referencia);
+  return linha;
 }
 
 async function buscarPorReferencia(referencia) {
@@ -111,6 +129,7 @@ function enderecoDe(sender) {
 }
 
 module.exports = {
+  baixarEstoque: baixarEstoque,
   salvarPedido: salvarPedido,
   atualizarPorReferencia: atualizarPorReferencia,
   atualizarPorGatewayId: atualizarPorGatewayId,

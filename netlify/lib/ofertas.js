@@ -103,6 +103,31 @@ function precoProduto(p) {
 
 function fotoProduto(p) { return (p && p.foto_url) || ''; }
 
+// ---- estoque ----
+// Unidades disponiveis do produto (para a voltagem escolhida). null = nao controla (sem limite).
+function numOuNull(v) { if (v === null || v === undefined || v === '') return null; const n = Math.floor(Number(v)); return isFinite(n) ? Math.max(0, n) : null; }
+function estoqueVoltagemDe(p) {
+  let v = p && p.estoque_voltagem;
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
+  return v && typeof v === 'object' ? v : null;
+}
+function estoqueDe(p, voltagem) {
+  if (!p) return null;
+  const ev = estoqueVoltagemDe(p);
+  if (p.voltagem === '127V/220V' && voltagem && ev && numOuNull(ev[voltagem]) !== null) return numOuNull(ev[voltagem]);
+  return numOuNull(p.estoque);
+}
+// Produto sem nenhuma unidade para vender (em qualquer voltagem).
+function produtoEsgotado(p) {
+  if (!p) return false;
+  const ev = estoqueVoltagemDe(p);
+  if (p.voltagem === '127V/220V' && ev && numOuNull(ev['127V']) !== null && numOuNull(ev['220V']) !== null) {
+    return numOuNull(ev['127V']) <= 0 && numOuNull(ev['220V']) <= 0;
+  }
+  const e = numOuNull(p.estoque);
+  return e !== null && e <= 0;
+}
+
 function itensCombo(o) {
   let v = o && o.itens_combo;
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
@@ -199,12 +224,35 @@ async function calcularPedido(entrada) {
     if (!p) return;
     const minimo = Math.floor(Number(o.qtd_minima));
     if (unidadesPagas >= minimo) {
+      // brinde sem estoque nao e oferecido (a venda segue sem ele)
+      const estBrinde = estoqueDe(p, '');
+      const jaNoPedido = linhas.filter(function (l) { return l.id === String(p.id); }).reduce(function (t, l) { return t + l.qtd * (l.unidades || 1); }, 0);
+      if (estBrinde !== null && jaNoPedido + 1 > estBrinde) return;
       const linha = { id: String(p.id), nome: String(p.Nome || 'Brinde'), preco: 0, preco_original: precoProduto(p), qtd: 1, foto: fotoProduto(p), tipo: 'brinde', oferta_id: o.id };
       linhas.push(linha);
       brindesGanhos.push({ oferta_id: o.id, nome: linha.nome });
     } else if (!brindeProgresso || minimo < brindeProgresso.minimo) {
       brindeProgresso = { oferta_id: o.id, minimo: minimo, faltam: minimo - unidadesPagas, nome: String(p.Nome || 'Brinde'), titulo: o.titulo || '' };
     }
+  });
+
+  // ---- estoque: o pedido nao pode pedir mais do que existe ----
+  const usoEstoque = {};
+  linhas.forEach(function (l) {
+    const chave = l.id + '|' + (l.voltagem || '');
+    usoEstoque[chave] = (usoEstoque[chave] || 0) + l.qtd * (l.unidades || 1);
+  });
+  const estoqueProblemas = [];
+  Object.keys(usoEstoque).forEach(function (chave) {
+    const partes = chave.split('|');
+    const p = produtos[partes[0]];
+    const disp = estoqueDe(p, partes[1]);
+    if (disp === null || usoEstoque[chave] <= disp) return;
+    const nomeBase = String((p && p.Nome) || 'Produto') + (partes[1] ? ' (' + partes[1] + ')' : '');
+    estoqueProblemas.push({
+      id: partes[0], voltagem: partes[1] || '', nome: nomeBase, disponivel: disp, pedido: usoEstoque[chave],
+      mensagem: disp <= 0 ? nomeBase + ' está esgotado.' : 'Restam apenas ' + disp + ' unidade(s) de ' + nomeBase + '.'
+    });
   });
 
   // ---- combos (kit de produtos diferentes por preco fechado) ----
@@ -289,6 +337,7 @@ async function calcularPedido(entrada) {
     if (o.tipo === 'order_bump' || o.tipo === 'upsell') {
       const p = produtos[String(o.produto_id)];
       if (!p) return;
+      if (produtoEsgotado(p)) return;
       if (jaOferta[String(o.id)]) return;
       const gatilho = o.gatilho_id ? String(o.gatilho_id) : '';
       if (o.tipo === 'upsell' && (!gatilho || !noCarrinho[gatilho])) return;
@@ -316,7 +365,7 @@ async function calcularPedido(entrada) {
       const tem = lista.filter(function (i) { return noCarrinho[i]; });
       if (!tem.length) return;
       const faltam = lista.filter(function (i) { return !noCarrinho[i]; }).map(function (i) { return produtos[i]; }).filter(Boolean);
-      if (!faltam.length) return;
+      if (!faltam.length || faltam.some(produtoEsgotado)) return;
       const soma = lista.reduce(function (s, i) { return s + precoProduto(produtos[i]); }, 0);
       sugestoes.combo.push({
         oferta_id: o.id, nome: String(o.nome || 'Combo'), titulo: o.titulo || '', descricao: o.descricao || '',
@@ -339,6 +388,7 @@ async function calcularPedido(entrada) {
     total_pix: totalPix,
     total_sem_pix: totalSemPix,
     brinde: { ganhos: brindesGanhos, progresso: brindeProgresso, unidades: unidadesPagas },
+    estoque_problemas: estoqueProblemas,
     sugestoes: sugestoes
   };
 }
@@ -361,4 +411,4 @@ function resumoDescontos(r) {
   return partes.join(' | ');
 }
 
-module.exports = { calcularPedido: calcularPedido, registrarUsoCupom: registrarUsoCupom, resumoDescontos: resumoDescontos, r2: r2 };
+module.exports = { calcularPedido: calcularPedido, produtoEsgotado: produtoEsgotado, estoqueDe: estoqueDe, registrarUsoCupom: registrarUsoCupom, resumoDescontos: resumoDescontos, r2: r2 };
