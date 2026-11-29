@@ -96,6 +96,9 @@
     .produto-card:hover { border-color:var(--verde); box-shadow:0 8px 24px rgba(22,160,133,0.12); transform:translateY(-3px); }
     .produto-img { background:var(--cinza-claro); height:130px; display:flex; align-items:center; justify-content:center; font-size:52px; position:relative; }
     .produto-img img { width:100%; height:100%; object-fit:contain; background:#fff; }
+    .badge-esgotado { position:absolute; top:10px; right:10px; background:#111827; color:#fff; font-size:11px; font-weight:700; padding:3px 9px; border-radius:6px; }
+    .produto-card.esgotado .produto-img img { opacity:.45; }
+    .produto-card.esgotado .produto-preco, .produto-card.esgotado .produto-pix { opacity:.55; }
     .badge-desconto { position:absolute; top:10px; left:10px; background:var(--vermelho); color:#fff; font-size:11px; font-weight:700; padding:3px 8px; border-radius:6px; }
     .produto-info { padding:14px; }
     .produto-nome { font-size:13px; font-weight:500; margin-bottom:6px; line-height:1.4; }
@@ -235,7 +238,7 @@
     </div>
   </section>
 
-  <div class="banner-link-wrap" style="max-width:1200px;margin:0 auto 0;padding:0 20px">
+  <div class="banner-link-wrap" id="faixa-banner" style="max-width:1200px;margin:0 auto 0;padding:0 20px">
     <a href="produto.html?id=24" onclick="if(typeof gtag==='function')gtag('event','select_promotion',{promotion_name:'Sua cozinha mais pratica e completa'})">
       <img src="banner-cozinha-completa.jpeg" alt="Sua cozinha mais prática e completa — confira a chaleira elétrica" style="width:100%;border-radius:16px;display:block">
     </a>
@@ -339,14 +342,14 @@
   <script>
     // ── SLIDER ──
     let atual = 0;
-    const totalSlides = 4;
+    let totalSlides = 4;
     function atualizarSlider() {
       document.getElementById('slides').style.transform = 'translateX(-' + (atual * 100) + '%)';
       document.querySelectorAll('.dot').forEach(function(d,i){ d.classList.toggle('ativo', i===atual); });
     }
     function moverSlide(dir) { atual = (atual + dir + totalSlides) % totalSlides; atualizarSlider(); }
     function irSlide(n) { atual = n; atualizarSlider(); }
-    setInterval(function(){ moverSlide(1); }, 5000);
+    setInterval(function(){ if (totalSlides > 1) moverSlide(1); }, 5000);
 
     // ── CONFIG SUPABASE ──
     var SUPA_URL = 'https://dprloosfnttdhibsihfk.supabase.co/rest/v1';
@@ -359,6 +362,44 @@
     function urlOk(u) {
       var t = String(u == null ? '' : u).trim();
       return /^https?:\/\//i.test(t) ? esc(t) : '';
+    }
+
+    // ── BANNERS GERENCIADOS PELO ADMIN ──
+    // Se a tabela Banners estiver vazia (ou der erro), ficam os banners fixos do HTML.
+    function imgBanner(b) {
+      var alt = esc(b.titulo || 'Tech Life Store');
+      var desk = urlOk(b.imagem_url);
+      if (!desk) return '';
+      var mob = urlOk(b.imagem_mobile_url);
+      var img = '<img src="' + desk + '" alt="' + alt + '">';
+      if (mob) img = '<picture><source media="(max-width:640px)" srcset="' + mob + '">' + img + '</picture>';
+      var lk = urlOk(b.link);
+      return lk ? '<a href="' + lk + '" style="display:block">' + img + '</a>' : img;
+    }
+    function carregarBanners() {
+      fetch(SUPA_URL + '/Banners?select=*&ativo=eq.true&order=ordem.asc,id.asc', { headers: { apikey: SUPA_KEY, Authorization: 'Bearer ' + SUPA_KEY } })
+        .then(function(r){ return r.ok ? r.json() : []; })
+        .then(function(lista){
+          if (!Array.isArray(lista) || !lista.length) return;
+          var carrossel = lista.filter(function(b){ return (b.local || 'carrossel') === 'carrossel' && urlOk(b.imagem_url); });
+          var faixas = lista.filter(function(b){ return b.local === 'faixa' && urlOk(b.imagem_url); });
+          if (carrossel.length) {
+            document.getElementById('slides').innerHTML = carrossel.map(function(b){ return '<div class="slide">' + imgBanner(b) + '</div>'; }).join('');
+            var dots = document.querySelector('.slider-dots');
+            dots.innerHTML = carrossel.map(function(_, i){ return '<div class="dot' + (i === 0 ? ' ativo' : '') + '" onclick="irSlide(' + i + ')"></div>'; }).join('');
+            totalSlides = carrossel.length;
+            atual = 0;
+            atualizarSlider();
+            var mostrarSetas = carrossel.length > 1 ? 'flex' : 'none';
+            document.querySelectorAll('.slider-btn').forEach(function(bt){ bt.style.display = mostrarSetas; });
+            dots.style.display = carrossel.length > 1 ? 'flex' : 'none';
+          }
+          if (faixas.length) {
+            var w = document.getElementById('faixa-banner');
+            if (w) w.innerHTML = faixas.map(function(b){ return '<div style="margin-bottom:12px;border-radius:16px;overflow:hidden">' + imgBanner(b) + '</div>'; }).join('').replace(/<img /g, '<img style="width:100%;display:block" ');
+          }
+        })
+        .catch(function(){});
     }
 
     var SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwcmxvb3NmbnR0ZGhpYnNpaGZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwNTc1MTQsImV4cCI6MjA5MjYzMzUxNH0.l6orZE8J77wTU0hKbDV2F7FvYbLB1DOEKqKDpnFlQ2k';
@@ -395,6 +436,18 @@
     }
 
     // ── PRODUTOS ──
+    // Produto sem nenhuma unidade (null = nao controla estoque)
+    function numEst(v) { if (v === null || v === undefined || v === '') return null; var n = Math.floor(Number(v)); return isFinite(n) ? Math.max(0, n) : null; }
+    function produtoEsgotado(p) {
+      var ev = p.estoque_voltagem;
+      if (typeof ev === 'string') { try { ev = JSON.parse(ev); } catch (e) { ev = null; } }
+      if (p.voltagem === '127V/220V' && ev && numEst(ev['127V']) !== null && numEst(ev['220V']) !== null) {
+        return numEst(ev['127V']) <= 0 && numEst(ev['220V']) <= 0;
+      }
+      var e = numEst(p.estoque);
+      return e !== null && e <= 0;
+    }
+
     function produtoCardHTML(p) {
       var preco = Number(p['Preço'] || 0);
       var precoAnt = Number(p['Antigo Preço'] || 0);
@@ -407,12 +460,14 @@
       var nomeEsc = esc(String(p.Nome || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\r\n]+/g, ' '));
       var fotoEsc = esc(String(urlOk(p.foto_url) ? p.foto_url : '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
       var precisaEscolherVoltagem = p.voltagem === '127V/220V';
-      var botaoCarrinho = precisaEscolherVoltagem
+      var esgotado = produtoEsgotado(p);
+      var botaoCarrinho = esgotado ? '' : precisaEscolherVoltagem
         ? '<a href="produto.html?id=' + p.id + '" onclick="event.stopPropagation()" style="background:#16a085;color:#fff;border:none;padding:9px 12px;border-radius:8px;font-size:16px;cursor:pointer;text-decoration:none;display:flex;align-items:center">🛒</a>'
         : '<button onclick="event.stopPropagation();addCarrinho(' + p.id + ',\'' + nomeEsc + '\',' + preco + ',\'' + fotoEsc + '\')" style="background:#16a085;color:#fff;border:none;padding:9px 12px;border-radius:8px;font-size:16px;cursor:pointer">🛒</button>';
-      return '<div class="produto-card" onclick="window.location=\'produto.html?id=' + p.id + '\'">' +
+      return '<div class="produto-card' + (esgotado ? ' esgotado' : '') + '" onclick="window.location=\'produto.html?id=' + p.id + '\'">' +
         '<div class="produto-img" style="' + (p.foto_url ? 'padding:0;overflow:hidden' : '') + '">' + fotoHTML +
-        (p.Desconto ? '<span class="badge-desconto">-' + esc(p.Desconto) + '%</span>' : '') + '</div>' +
+        (p.Desconto && !esgotado ? '<span class="badge-desconto">-' + esc(p.Desconto) + '%</span>' : '') +
+        (esgotado ? '<span class="badge-esgotado">Esgotado</span>' : '') + '</div>' +
         '<div class="produto-info">' +
         '<p class="produto-nome">' + esc(p.Nome) + '</p>' +
         '<p class="produto-stars">★★★★★ <span>(novo)</span></p>' +
@@ -513,7 +568,7 @@
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
           '<p class="avaliacao-stars">' + stars(a.estrelas||5) + '</p>' +
           '<span style="font-size:11px;color:#9ca3af">🕐 ' + t + '</span></div>' +
-          '<p class="avaliacao-texto">"' + esc(a.texto) + '"</p>' +
+          (a.texto ? '<p class="avaliacao-texto">"' + esc(a.texto) + '"</p>' : '') +
           '<div class="avaliacao-autor"><div class="avaliacao-avatar">' + iniciais + '</div>' +
           '<div><p class="avaliacao-nome">' + esc(a.nome_cliente) + '</p>' +
           '<p class="avaliacao-prod">✓ Compra verificada — ' + esc(a.produto_nome) + '</p></div></div></div>';
@@ -542,6 +597,7 @@
     atualizarBadgeCarrinho();
     carregarProdutos();
     carregarAvaliacoes();
+    carregarBanners();
   </script>
 </body>
 </html>

@@ -70,6 +70,8 @@
     .resumo-toggle .tot { color:var(--escuro); font-weight:800; font-family:'DM Sans',sans-serif; }
 
     /* Brinde */
+    .estoque-box { background:#fee2e2; border:1px solid #fecaca; color:#991b1b; border-radius:12px; padding:12px 14px; margin-bottom:14px; font-size:13px; line-height:1.5; font-weight:600; }
+    .estoque-box small { display:block; font-weight:500; margin-top:4px; }
     .brinde-box { background:var(--verde-bg); border:1px solid #bfe9dc; border-radius:12px; padding:12px 14px; margin-bottom:14px; }
     .brinde-txt { font-size:13px; font-weight:600; color:var(--verde-escuro); margin-bottom:8px; }
     .brinde-barra { height:8px; background:#d7efe7; border-radius:99px; overflow:hidden; }
@@ -223,6 +225,7 @@
     </button>
     <div class="card" id="resumo-conteudo">
       <div class="sec-titulo">🛒 Resumo do pedido</div>
+      <div id="estoque-area"></div>
       <div id="brinde-area"></div>
       <div id="lista-itens"></div>
       <div id="totais-resumo" style="margin-top:8px"></div>
@@ -543,6 +546,7 @@
     document.getElementById('wrap').style.display = vazio ? 'none' : 'grid';
     document.getElementById('vazio').style.display = vazio ? 'block' : 'none';
     if (vazio || !cotacao) return;
+    renderEstoque();
     renderBrinde();
     renderItens();
     renderTotais();
@@ -551,6 +555,15 @@
     renderPagamentoValores();
     atualizarBotao();
     if (formaPagamento === 'cartao') montarParcelas();
+  }
+
+  function problemasEstoque() { return (cotacao && cotacao.estoque_problemas) || []; }
+  function renderEstoque() {
+    var pr = problemasEstoque();
+    var el = document.getElementById('estoque-area');
+    el.innerHTML = pr.length
+      ? '<div class="estoque-box" role="alert">' + pr.map(function(x) { return '⚠️ ' + esc(x.mensagem); }).join('<br>') + '<small>Ajuste a quantidade ou remova o item para continuar.</small></div>'
+      : '';
   }
 
   function renderBrinde() {
@@ -696,6 +709,7 @@
     if (formaPagamento === 'pix') btn.innerHTML = '⚡ Gerar código Pix' + t;
     else if (formaPagamento === 'cartao') btn.innerHTML = '💳 Pagar com cartão' + t;
     else btn.innerHTML = '💳 Pagar com PayPal' + t;
+    btn.disabled = problemasEstoque().length > 0;
   }
 
   // ---------- Carrinho: quantidade / remover / ofertas ----------
@@ -1049,6 +1063,7 @@
 
   function pagarAgora() {
     if (!cotacao) return;
+    if (problemasEstoque().length) { mostrarToast(problemasEstoque()[0].mensagem, 'vermelho'); return; }
     if (formaPagamento === 'cartao') return pagarCartao();
     if (formaPagamento === 'pix') return pagarPix();
     return finalizar();

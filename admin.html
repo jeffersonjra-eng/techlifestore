@@ -126,6 +126,7 @@
       font-weight:600; font-family:'Syne',sans-serif; cursor:pointer;
     }
     .btn-salvar:hover { background:var(--verde-claro); }
+    #modal-import-aval input, #modal-import-aval select { box-sizing:border-box; }
 
     /* TABELA */
     .tabela-wrap { background:#fff; border-radius:16px; border:1px solid var(--cinza2); overflow:hidden; }
@@ -257,6 +258,7 @@
       <button class="aba" data-aba="abandonados" onclick="mudarAba('abandonados')">🛒 Carrinhos abandonados</button>
       <button class="aba" data-aba="envios" onclick="mudarAba('envios')">📮 Envios</button>
       <button class="aba" data-aba="ofertas" onclick="mudarAba('ofertas')">🎁 Ofertas</button>
+      <button class="aba" data-aba="banners" onclick="mudarAba('banners')">🖼️ Banners</button>
     </div>
 
     <!-- ABA PRODUTOS -->
@@ -285,7 +287,10 @@
     <div id="aba-avaliacoes" style="display:none">
       <div class="admin-header">
         <h1>Gerenciar Avaliações</h1>
-        <button class="btn-novo" onclick="abrirModalAval()">+ Nova Avaliação</button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn-novo" style="background:#fff;color:var(--verde);border:1.5px solid var(--verde)" onclick="abrirImportAval()">📥 Importar planilha</button>
+          <button class="btn-novo" onclick="abrirModalAval()">+ Nova Avaliação</button>
+        </div>
       </div>
       <div id="lista-avaliacoes">
         <div class="loading">Carregando avaliações...</div>
@@ -377,6 +382,22 @@
       </div>
     </div>
 
+    <!-- ABA BANNERS -->
+    <div id="aba-banners" style="display:none">
+      <div class="admin-header">
+        <h1>Banners da página inicial</h1>
+        <button class="btn-novo" onclick="abrirBanner()">+ Novo banner</button>
+      </div>
+      <div id="ban-aviso" style="display:none;background:#fef3c7;color:#92400e;border-radius:12px;padding:14px 18px;margin-bottom:20px;font-size:13px;line-height:1.5"></div>
+      <div style="background:#eff6ff;color:#1e40af;border-radius:12px;padding:12px 16px;margin-bottom:20px;font-size:13px;line-height:1.6">
+        <b>Carrossel</b> = os banners que ficam girando no topo da home. <b>Faixa</b> = banner largo que fica no meio da home.<br>
+        Tamanho ideal: computador <b>1580 x 450 px</b> · celular <b>800 x 500 px</b> (opcional; se não enviar, o celular usa a imagem do computador). Se não houver nenhum banner ativo aqui, a home mostra os banners antigos.
+      </div>
+      <div class="tabela-wrap">
+        <div id="lista-banners"><div class="loading">Carregando...</div></div>
+      </div>
+    </div>
+
     <!-- ABA ENVIOS -->
     <div id="aba-envios" style="display:none">
       <div class="admin-header">
@@ -449,13 +470,27 @@
       </div>
       <div class="form-grupo">
         <label>Voltagem</label>
-        <select id="f-voltagem">
+        <select id="f-voltagem" onchange="atualizarCamposEstoque()">
           <option value="">Não se aplica</option>
           <option value="127V">Somente 127V</option>
           <option value="220V">Somente 220V</option>
           <option value="Bivolt">Bivolt (funciona em 127V e 220V)</option>
           <option value="127V/220V">127V e 220V (cliente escolhe no pedido)</option>
         </select>
+      </div>
+      <div class="form-grupo" id="g-estoque" style="display:none">
+        <label>Estoque (unidades)</label>
+        <input type="number" min="0" step="1" id="f-estoque" placeholder="Vazio = não controlar estoque">
+      </div>
+      <div class="form-grupo" id="g-estoque-volt" style="display:none">
+        <label>Estoque por voltagem</label>
+        <div style="display:flex;gap:8px">
+          <input type="number" min="0" step="1" id="f-estoque-127" placeholder="127V: unidades">
+          <input type="number" min="0" step="1" id="f-estoque-220" placeholder="220V: unidades">
+        </div>
+      </div>
+      <div class="form-grupo full" id="g-estoque-ajuda" style="display:none;margin-top:-6px">
+        <span style="font-size:12px;color:#6b7280;line-height:1.5">Deixe em branco para não controlar. Com <b>0</b>, o produto aparece como <b>Esgotado</b> e a compra é bloqueada (sem precisar desativar o anúncio). O estoque baixa sozinho quando o pagamento é confirmado.</span>
       </div>
       <div class="form-grupo full">
         <label>Variações (opcional): 1, 2, 3 unidades, cores, tamanhos…</label>
@@ -496,6 +531,48 @@
 </div>
 
 <!-- MODAL CUPOM -->
+<div class="modal-bg" id="modal-banner">
+  <div class="modal" style="max-width:640px">
+    <h2 id="modal-banner-titulo">Novo banner</h2>
+    <div class="form-grid">
+      <div class="form-grupo full">
+        <label>Nome do banner (uso interno e texto alternativo)</label>
+        <input type="text" id="ban-titulo" maxlength="80" placeholder="Ex.: Promoção de Natal">
+      </div>
+      <div class="form-grupo full">
+        <label>Imagem do computador * (1580 x 450 px)</label>
+        <div id="ban-prev-desk" style="margin-bottom:6px"></div>
+        <input type="file" accept="image/*" onchange="uploadBanner(this,'desk')">
+      </div>
+      <div class="form-grupo full">
+        <label>Imagem do celular (opcional · 800 x 500 px)</label>
+        <div id="ban-prev-mob" style="margin-bottom:6px"></div>
+        <input type="file" accept="image/*" onchange="uploadBanner(this,'mob')">
+        <button type="button" id="ban-rm-mob" onclick="removerBannerMobile()" style="display:none;margin-top:6px;background:none;border:none;color:#dc2626;font-size:12px;cursor:pointer;text-align:left;padding:0">Remover imagem do celular</button>
+      </div>
+      <div class="form-grupo full">
+        <label>Link ao clicar (opcional)</label>
+        <input type="text" id="ban-link" placeholder="https://techlifestore.com.br/produto.html?id=24">
+      </div>
+      <div class="form-grupo">
+        <label>Onde aparece</label>
+        <select id="ban-local"><option value="carrossel">Carrossel (topo da home)</option><option value="faixa">Faixa (meio da home)</option></select>
+      </div>
+      <div class="form-grupo">
+        <label>Ordem (menor aparece primeiro)</label>
+        <input type="number" id="ban-ordem" value="1" min="0">
+      </div>
+      <div class="form-grupo full">
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="ban-ativo" checked style="width:auto"> Banner ativo (aparece no site)</label>
+      </div>
+    </div>
+    <div class="form-btns">
+      <button class="btn-cancelar" onclick="fecharModalAdmin('modal-banner')">Cancelar</button>
+      <button class="btn-salvar" onclick="salvarBanner()">Salvar banner</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="modal-cupom">
   <div class="modal">
     <h2 id="modal-cupom-titulo">Novo cupom</h2>
@@ -606,6 +683,46 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+
+<!-- MODAL IMPORTAR AVALIAÇÕES (planilha) -->
+<div class="modal-bg" id="modal-import-aval">
+  <div class="modal" style="max-width:860px">
+    <h2>📥 Importar avaliações da planilha</h2>
+    <p style="font-size:13px;color:#6b7280;margin:-12px 0 18px;line-height:1.5">Envie o arquivo exportado (RadarSeller, Excel .xls/.xlsx ou .csv). Colunas usadas: <b>Usuário</b>, <b>Data</b>, <b>Nota Geral</b> e <b>Comentário (Usuário)</b>. Nada é salvo até você clicar em Importar.</p>
+    <div class="form-grid">
+      <div class="form-grupo full">
+        <label>Produto do site que receberá as avaliações</label>
+        <select id="imp-produto"><option value="">Carregando produtos...</option></select>
+      </div>
+      <div class="form-grupo full">
+        <label>Arquivo da planilha</label>
+        <input type="file" id="imp-arquivo" accept=".xls,.xlsx,.csv,.html,.htm,.txt" onchange="lerPlanilhaAval(this.files[0])">
+      </div>
+    </div>
+    <div id="imp-opcoes" style="display:none;margin-top:16px">
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
+        <div class="form-grupo" style="width:120px"><label>Quantas 5★</label><input type="number" id="imp-n5" min="0" value="10" oninput="autoSelecionarAval()"></div>
+        <div class="form-grupo" style="width:120px"><label>Quantas 4★</label><input type="number" id="imp-n4" min="0" value="3" oninput="autoSelecionarAval()"></div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;padding-bottom:10px"><input type="checkbox" id="imp-semtexto" checked onchange="autoSelecionarAval()" style="width:auto"> Incluir avaliações só com estrelas (sem comentário)</label>
+      </div>
+      <p style="font-size:12px;color:#6b7280;margin:8px 0 0;line-height:1.5">A seleção automática escolhe as mais recentes, com comentário primeiro. Você pode marcar ou desmarcar qualquer linha. 3★ ou menos não vêm marcadas, mas você pode marcar se quiser. Avaliações já cadastradas neste produto (mesmo usuário) aparecem bloqueadas.</p>
+      <div style="max-height:340px;overflow:auto;border:1px solid var(--cinza2);border-radius:10px;margin-top:14px">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+          <thead><tr style="background:var(--cinza);text-align:left;position:sticky;top:0">
+            <th style="padding:8px 10px;width:34px"></th><th style="padding:8px 10px">Usuário</th><th style="padding:8px 10px">Data</th><th style="padding:8px 10px">Nota</th><th style="padding:8px 10px">Comentário</th>
+          </tr></thead>
+          <tbody id="imp-linhas"></tbody>
+        </table>
+      </div>
+      <div id="imp-resumo" style="font-size:13px;font-weight:600;margin-top:10px"></div>
+    </div>
+    <div class="form-btns">
+      <button class="btn-cancelar" onclick="fecharImportAval()">Cancelar</button>
+      <button class="btn-salvar" id="imp-btn" onclick="importarAval()" disabled>Importar selecionadas</button>
+    </div>
+  </div>
+</div>
 
 <!-- MODAL AVALIAÇÃO -->
 <div class="modal-bg" id="modal-aval">
@@ -751,6 +868,7 @@
             <th>Produto</th>
             <th>Preço</th>
             <th>Desconto</th>
+            ${temColunaEstoque() ? '<th>Estoque</th>' : ''}
             <th>Status</th>
             <th>Ações</th>
           </tr>
@@ -769,6 +887,7 @@
               </td>
               <td><div class="preco-val">R$ ${Number(p.Preço||0).toFixed(2).replace('.',',')}</div>${p['Antigo Preço'] ? `<div style="font-size:11px;color:#9ca3af;text-decoration:line-through">R$ ${Number(p['Antigo Preço']).toFixed(2).replace('.',',')}</div>` : ''}</td>
               <td>${p.Desconto ? `<span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px">-${esc(p.Desconto)}%</span>` : '—'}</td>
+              ${temColunaEstoque() ? '<td>' + celulaEstoque(p) + '</td>' : ''}
               <td><span class="${p.Ativo ? 'badge-ativo' : 'badge-inativo'}">${p.Ativo ? 'Ativo' : 'Inativo'}</span></td>
               <td>
                 <div class="acoes">
@@ -780,6 +899,62 @@
           `).join('')}
         </tbody>
       </table>`;
+  }
+
+  // ===== ESTOQUE =====
+  // Se o SQL de estoque ainda nao foi aplicado, a coluna nao existe: a tela de estoque fica oculta.
+  function temColunaEstoque() { return Array.isArray(produtos) && produtos.length > 0 && Object.prototype.hasOwnProperty.call(produtos[0], 'estoque'); }
+  function estoqueVoltDe(p) {
+    let ev = p && p.estoque_voltagem;
+    if (typeof ev === 'string') { try { ev = JSON.parse(ev); } catch (e) { ev = null; } }
+    return ev && typeof ev === 'object' ? ev : null;
+  }
+  function atualizarCamposEstoque() {
+    const tem = temColunaEstoque();
+    const duplo = document.getElementById('f-voltagem').value === '127V/220V';
+    document.getElementById('g-estoque').style.display = tem && !duplo ? 'flex' : 'none';
+    document.getElementById('g-estoque-volt').style.display = tem && duplo ? 'flex' : 'none';
+    document.getElementById('g-estoque-ajuda').style.display = tem ? 'flex' : 'none';
+  }
+  function badgeEstoque(n) {
+    if (n === null || n === undefined) return '';
+    return n <= 0 ? '<span style="background:#fee2e2;color:#991b1b;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;margin-left:6px">ESGOTADO</span>'
+         : (n <= 5 ? '<span style="background:#fef3c7;color:#92400e;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;margin-left:6px">BAIXO</span>' : '');
+  }
+  function inputEstoque(id, campo, volt, valor, rotulo) {
+    return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#6b7280;margin-right:6px">${rotulo ? rotulo : ''}
+      <input type="number" min="0" step="1" value="${valor == null ? '' : esc(valor)}" placeholder="∞" title="Vazio = não controla"
+        onchange="salvarEstoqueInline(${id}, '${campo}', '${volt}', this)"
+        style="width:64px;padding:5px 7px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px"></label>`;
+  }
+  function celulaEstoque(p) {
+    if (p.voltagem === '127V/220V') {
+      const ev = estoqueVoltDe(p) || {};
+      return `<div style="white-space:nowrap">${inputEstoque(p.id, 'volt', '127V', ev['127V'], '127V')}${badgeEstoque(ev['127V'] == null ? null : Number(ev['127V']))}</div>
+              <div style="white-space:nowrap;margin-top:4px">${inputEstoque(p.id, 'volt', '220V', ev['220V'], '220V')}${badgeEstoque(ev['220V'] == null ? null : Number(ev['220V']))}</div>`;
+    }
+    return `<div style="white-space:nowrap">${inputEstoque(p.id, 'total', '', p.estoque, '')}${badgeEstoque(p.estoque == null ? null : Number(p.estoque))}</div>`;
+  }
+  async function salvarEstoqueInline(id, campo, volt, input) {
+    const p = produtos.find(x => x.id === id); if (!p) return;
+    const v = input.value.trim() === '' ? null : Math.max(0, Math.floor(Number(input.value)) || 0);
+    let patch;
+    if (campo === 'volt') {
+      const ev = Object.assign({}, estoqueVoltDe(p) || {});
+      if (v === null) delete ev[volt]; else ev[volt] = v;
+      patch = { estoque_voltagem: Object.keys(ev).length ? ev : null };
+    } else {
+      patch = { estoque: v };
+    }
+    const res = await fetch(`${SUPABASE_REST}/Produtos?id=eq.${id}`, {
+      method: 'PATCH',
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tokenAtual()}`, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      body: JSON.stringify(patch)
+    });
+    if (!res.ok) { mostrarToast('Erro ao salvar estoque', 'vermelho'); return; }
+    Object.assign(p, patch);
+    mostrarToast('Estoque atualizado!', 'verde');
+    renderizarTabela(produtos);
   }
 
   function filtrar(q) {
@@ -800,6 +975,11 @@
     document.getElementById('f-foto').value     = p?.foto_url || '';
     document.getElementById('f-ativo').value    = p?.Ativo !== false ? 'true' : 'false';
     document.getElementById('f-voltagem').value = p?.voltagem || '';
+    const evp = estoqueVoltDe(p);
+    document.getElementById('f-estoque').value = p && p.estoque != null ? p.estoque : '';
+    document.getElementById('f-estoque-127').value = evp && evp['127V'] != null ? evp['127V'] : '';
+    document.getElementById('f-estoque-220').value = evp && evp['220V'] != null ? evp['220V'] : '';
+    atualizarCamposEstoque();
     document.getElementById('f-video').value    = p?.video_url || '';
     inicializarFotoSlots(p);
     inicializarVideoSlot(p);
@@ -870,6 +1050,19 @@
       voltagem:       document.getElementById('f-voltagem').value || null,
       video_url:      document.getElementById('f-video').value.trim() || null,
     };
+    if (temColunaEstoque()) {
+      const numOuNull = id => { const v = document.getElementById(id).value.trim(); return v === '' ? null : Math.max(0, Math.floor(Number(v)) || 0); };
+      if (dados.voltagem === '127V/220V') {
+        const ev = {}; const a = numOuNull('f-estoque-127'), b = numOuNull('f-estoque-220');
+        if (a !== null) ev['127V'] = a;
+        if (b !== null) ev['220V'] = b;
+        dados.estoque_voltagem = Object.keys(ev).length ? ev : null;
+        dados.estoque = null;
+      } else {
+        dados.estoque = numOuNull('f-estoque');
+        dados.estoque_voltagem = null;
+      }
+    }
     const variacoes = coletarVariacoes();
     if (variacoes.length) {
       if (variacoes.some(v => !v.nome || !(v.preco > 0))) { mostrarToast('Cada variação precisa de nome e preço', 'vermelho'); return; }
@@ -1318,7 +1511,7 @@
   }
 
   // ── ABAS ──
-  const TODAS_ABAS = ['produtos','avaliacoes','vendas','abandonados','envios','ofertas'];
+  const TODAS_ABAS = ['produtos','avaliacoes','vendas','abandonados','envios','ofertas','banners'];
   function mudarAba(aba) {
     TODAS_ABAS.forEach(a => {
       const el = document.getElementById('aba-' + a);
@@ -1330,6 +1523,128 @@
     if (aba === 'abandonados') carregarAbandonados();
     if (aba === 'envios') carregarEnvios();
     if (aba === 'ofertas') carregarOfertasAdmin();
+    if (aba === 'banners') carregarBanners();
+  }
+
+  // ── BANNERS ──
+  let bannersLista = [];
+  let editandoBannerId = null;
+  let bannerImgs = { desk: '', mob: '' };
+
+  async function carregarBanners() {
+    const box = document.getElementById('lista-banners');
+    box.innerHTML = '<div class="loading">Carregando...</div>';
+    const aviso = document.getElementById('ban-aviso');
+    aviso.style.display = 'none';
+    const r = await fetch(`${SUPABASE_REST}/Banners?select=*&order=local.asc,ordem.asc,id.asc`, { headers: ofHeaders() });
+    if (!r.ok) {
+      box.innerHTML = '';
+      aviso.style.display = 'block';
+      aviso.innerHTML = '⚠️ A tabela de banners ainda não existe. Rode o arquivo <b>scripts/sql/estoque_banners.sql</b> no SQL Editor do Supabase (uma vez) e volte aqui.';
+      return;
+    }
+    bannersLista = await r.json();
+    if (!Array.isArray(bannersLista) || !bannersLista.length) {
+      box.innerHTML = '<div class="vazio"><div style="font-size:48px">🖼️</div><p>Nenhum banner cadastrado. A home está mostrando os banners antigos.<br>Clique em "+ Novo banner" para trocar.</p></div>';
+      return;
+    }
+    box.innerHTML = '<div style="padding:8px 16px">' + bannersLista.map(b => `
+      <div style="display:flex;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--cinza2);flex-wrap:wrap;${b.ativo ? '' : 'opacity:.55'}">
+        <img src="${urlOk(b.imagem_url)}" alt="" style="width:220px;max-width:100%;height:64px;object-fit:cover;border-radius:8px;background:#eee">
+        ${b.imagem_mobile_url ? `<img src="${urlOk(b.imagem_mobile_url)}" alt="" title="Imagem do celular" style="width:90px;height:56px;object-fit:cover;border-radius:8px;background:#eee">` : '<span style="font-size:11px;color:#9ca3af;width:90px">sem imagem<br>de celular</span>'}
+        <div style="flex:1;min-width:160px">
+          <div style="font-weight:700;font-size:14px">${esc(b.titulo || 'Sem nome')}</div>
+          <div style="font-size:12px;color:#6b7280">${b.local === 'faixa' ? 'Faixa (meio da home)' : 'Carrossel (topo)'} · ordem ${esc(b.ordem)} · ${b.ativo ? 'ativo' : 'desligado'}${b.link ? ' · tem link' : ''}</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn-cancelar" style="padding:6px 12px;font-size:12px" onclick="alternarBanner(${Number(b.id)})">${b.ativo ? 'Desligar' : 'Ligar'}</button>
+          <button class="btn-cancelar" style="padding:6px 12px;font-size:12px" onclick="abrirBanner(${Number(b.id)})">Editar</button>
+          <button class="btn-cancelar" style="padding:6px 12px;font-size:12px;color:#dc2626" onclick="excluirBanner(${Number(b.id)})">Excluir</button>
+        </div>
+      </div>`).join('') + '</div>';
+  }
+
+  function previaBanner(qual) {
+    const url = bannerImgs[qual];
+    const el = document.getElementById('ban-prev-' + qual);
+    el.innerHTML = url ? `<img src="${urlOk(url)}" style="max-width:100%;max-height:${qual === 'desk' ? 90 : 110}px;border-radius:8px;border:1px solid var(--cinza2)">` : '<span style="font-size:12px;color:#9ca3af">Nenhuma imagem enviada</span>';
+    document.getElementById('ban-rm-mob').style.display = bannerImgs.mob ? 'block' : 'none';
+  }
+
+  function abrirBanner(id) {
+    const b = id ? bannersLista.find(x => x.id === id) : null;
+    editandoBannerId = b ? b.id : null;
+    bannerImgs = { desk: b ? (b.imagem_url || '') : '', mob: b ? (b.imagem_mobile_url || '') : '' };
+    document.getElementById('modal-banner-titulo').textContent = b ? 'Editar banner' : 'Novo banner';
+    document.getElementById('ban-titulo').value = b ? (b.titulo || '') : '';
+    document.getElementById('ban-link').value = b ? (b.link || '') : '';
+    document.getElementById('ban-local').value = b ? (b.local || 'carrossel') : 'carrossel';
+    document.getElementById('ban-ordem').value = b ? b.ordem : (bannersLista.length + 1);
+    document.getElementById('ban-ativo').checked = b ? !!b.ativo : true;
+    previaBanner('desk'); previaBanner('mob');
+    document.getElementById('modal-banner').classList.add('aberto');
+  }
+
+  async function uploadBanner(input, qual) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { mostrarToast('Envie um arquivo de imagem (JPG, PNG ou WebP)', 'vermelho'); input.value = ''; return; }
+    if (file.size > 5 * 1024 * 1024) { mostrarToast('Imagem muito grande (máximo 5 MB)', 'vermelho'); input.value = ''; return; }
+    document.getElementById('ban-prev-' + qual).innerHTML = '<span style="font-size:12px;color:#9ca3af">Enviando...</span>';
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const fileName = `banner_${Date.now()}_${qual}.${ext}`;
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/Produtos/${fileName}`, {
+      method: 'POST',
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tokenAtual()}`, 'Content-Type': file.type },
+      body: file
+    });
+    input.value = '';
+    if (!res.ok) { mostrarToast('Erro ao enviar a imagem', 'vermelho'); previaBanner(qual); return; }
+    bannerImgs[qual] = `${SUPABASE_URL}/storage/v1/object/public/Produtos/${fileName}`;
+    previaBanner(qual);
+    mostrarToast('Imagem enviada!', 'verde');
+  }
+
+  function removerBannerMobile() { bannerImgs.mob = ''; previaBanner('mob'); }
+
+  async function salvarBanner() {
+    if (!bannerImgs.desk) { mostrarToast('Envie a imagem do computador', 'vermelho'); return; }
+    let link = document.getElementById('ban-link').value.trim();
+    if (link && !/^https?:\/\//i.test(link)) {
+      if (/^\/?[a-z0-9_-]+\.html?(\?|#|$)/i.test(link)) link = 'https://techlifestore.com.br/' + link.replace(/^\//, '');
+      else if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(link)) link = 'https://' + link;
+      else { mostrarToast('Link inválido. Comece com https://', 'vermelho'); return; }
+    }
+    const dados = {
+      titulo: document.getElementById('ban-titulo').value.trim() || null,
+      local: document.getElementById('ban-local').value,
+      imagem_url: bannerImgs.desk,
+      imagem_mobile_url: bannerImgs.mob || null,
+      link: link || null,
+      ordem: parseInt(document.getElementById('ban-ordem').value, 10) || 0,
+      ativo: document.getElementById('ban-ativo').checked
+    };
+    const url = editandoBannerId ? `${SUPABASE_REST}/Banners?id=eq.${editandoBannerId}` : `${SUPABASE_REST}/Banners`;
+    const r = await fetch(url, { method: editandoBannerId ? 'PATCH' : 'POST', headers: ofHeaders({ 'Prefer': 'return=minimal' }), body: JSON.stringify(dados) });
+    if (!r.ok) { mostrarToast('Erro ao salvar o banner', 'vermelho'); return; }
+    fecharModalAdmin('modal-banner');
+    mostrarToast('Banner salvo! Já aparece no site.', 'verde');
+    carregarBanners();
+  }
+
+  async function alternarBanner(id) {
+    const b = bannersLista.find(x => x.id === id);
+    if (!b) return;
+    const r = await fetch(`${SUPABASE_REST}/Banners?id=eq.${id}`, { method: 'PATCH', headers: ofHeaders({ 'Prefer': 'return=minimal' }), body: JSON.stringify({ ativo: !b.ativo }) });
+    if (!r.ok) { mostrarToast('Erro ao alterar', 'vermelho'); return; }
+    carregarBanners();
+  }
+
+  async function excluirBanner(id) {
+    const b = bannersLista.find(x => x.id === id);
+    if (!b || !confirm(`Excluir o banner "${b.titulo || 'sem nome'}"?`)) return;
+    const r = await fetch(`${SUPABASE_REST}/Banners?id=eq.${id}`, { method: 'DELETE', headers: ofHeaders() });
+    if (r.ok) { mostrarToast('Banner excluído', 'verde'); carregarBanners(); } else mostrarToast('Erro ao excluir', 'vermelho');
   }
 
   // ── AVALIAÇÕES ──
@@ -1360,7 +1675,7 @@
           </div>
         </div>
         <div class="aval-stars">${stars(a.estrelas||5)}</div>
-        <div class="aval-texto">"${esc(a.texto)}"</div>
+        ${a.texto ? `<div class="aval-texto">"${esc(a.texto)}"</div>` : '<div class="aval-texto" style="color:#9ca3af">(só estrelas, sem comentário)</div>'}
       </div>`).join('');
   }
 
@@ -1426,6 +1741,180 @@
       headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tokenAtual()}` }
     });
     mostrarToast('Avaliação excluída!', 'verde');
+    carregarAvaliacoes();
+  }
+
+
+  // ===== IMPORTAR AVALIAÇÕES DE PLANILHA =====
+  let impLinhas = [];          // {usuario, data(ts), dataTxt, estrelas, texto, duplicada, sel}
+  let impProdutos = [];
+
+  async function abrirImportAval() {
+    impLinhas = [];
+    document.getElementById('imp-arquivo').value = '';
+    document.getElementById('imp-opcoes').style.display = 'none';
+    document.getElementById('imp-btn').disabled = true;
+    document.getElementById('modal-import-aval').classList.add('aberto');
+    const sel = document.getElementById('imp-produto');
+    try {
+      const r = await fetch(`${SUPABASE_REST}/Produtos?select=id,Nome&order=Nome`, { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tokenAtual()}` } });
+      impProdutos = await r.json();
+      sel.innerHTML = '<option value="">— escolha o produto —</option>' + impProdutos.map(p => `<option value="${p.id}">${esc(p.Nome)}</option>`).join('');
+    } catch (e) { sel.innerHTML = '<option value="">Erro ao carregar produtos</option>'; }
+    sel.onchange = () => { if (impLinhas.length) marcarDuplicadasAval().then(autoSelecionarAval); };
+  }
+
+  function fecharImportAval() { document.getElementById('modal-import-aval').classList.remove('aberto'); }
+
+  function normChave(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+
+  function contarEstrelas(v) {
+    const t = String(v == null ? '' : v);
+    const cheias = (t.match(/★/g) || []).length;
+    if (cheias) return cheias;
+    const n = parseFloat(t.replace(',', '.'));
+    return isFinite(n) ? Math.round(n) : 0;
+  }
+
+  function parseDataBR(d, h) {
+    const m = String(d || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (!m) return 0;
+    const hm = String(h || '00:00:00').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/) || [0, 0, 0, 0];
+    return new Date(+m[3], +m[2] - 1, +m[1], +hm[1] || 0, +hm[2] || 0, +hm[3] || 0).getTime();
+  }
+
+  function parseCSV(texto) {
+    const sep = (texto.split('\n')[0].match(/;/g) || []).length > (texto.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+    const rows = []; let cur = [], cel = '', asp = false;
+    for (let i = 0; i < texto.length; i++) {
+      const c = texto[i];
+      if (asp) { if (c === '"') { if (texto[i + 1] === '"') { cel += '"'; i++; } else asp = false; } else cel += c; }
+      else if (c === '"') asp = true;
+      else if (c === sep) { cur.push(cel); cel = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && texto[i + 1] === '\n') i++; cur.push(cel); cel = ''; if (cur.some(x => x.trim())) rows.push(cur); cur = []; }
+      else cel += c;
+    }
+    cur.push(cel); if (cur.some(x => x.trim())) rows.push(cur);
+    return rows;
+  }
+
+  function carregarSheetJS() {
+    return new Promise((ok, erro) => {
+      if (window.XLSX) return ok();
+      const sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      sc.onload = ok; sc.onerror = () => erro(new Error('Não consegui carregar o leitor de Excel'));
+      document.head.appendChild(sc);
+    });
+  }
+
+  // Devolve matriz de linhas (primeira = cabeçalho) para qualquer formato aceito.
+  async function matrizDoArquivo(arq) {
+    const buf = await arq.arrayBuffer();
+    const b = new Uint8Array(buf.slice(0, 4));
+    const zip = b[0] === 0x50 && b[1] === 0x4B;               // .xlsx
+    const ole = b[0] === 0xD0 && b[1] === 0xCF;               // .xls binário
+    if (zip || ole) {
+      await carregarSheetJS();
+      const wb = XLSX.read(buf, { type: 'array' });
+      return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+    }
+    const texto = new TextDecoder('utf-8').decode(buf).replace(/^﻿/, '');
+    if (/<table/i.test(texto)) {                               // .xls do RadarSeller = tabela HTML
+      const doc = new DOMParser().parseFromString(texto, 'text/html');
+      const tr = [...doc.querySelectorAll('tr')];
+      return tr.map(r => [...r.children].map(c => (c.textContent || '').replace(/\s+/g, ' ').trim()));
+    }
+    return parseCSV(texto);
+  }
+
+  async function lerPlanilhaAval(arq) {
+    if (!arq) return;
+    try {
+      const m = await matrizDoArquivo(arq);
+      if (m.length < 2) throw new Error('A planilha está vazia.');
+      const cab = m[0].map(normChave);
+      const achar = (...nomes) => cab.findIndex(c => nomes.some(n => c === n || c.startsWith(n)));
+      const iU = achar('usuario', 'cliente', 'nome'), iD = achar('data'), iH = achar('hora'),
+            iN = achar('nota geral', 'nota', 'estrelas'), iC = achar('comentario usuario', 'comentario', 'texto', 'avaliacao');
+      if (iU < 0 || iN < 0) throw new Error('Não achei as colunas "Usuário" e "Nota Geral" na primeira linha.');
+      impLinhas = m.slice(1).map(r => ({
+        usuario: String(r[iU] || '').trim(),
+        data: parseDataBR(iD >= 0 ? r[iD] : '', iH >= 0 ? r[iH] : ''),
+        dataTxt: iD >= 0 ? String(r[iD] || '') : '',
+        estrelas: contarEstrelas(r[iN]),
+        texto: iC >= 0 ? String(r[iC] || '').replace(/\s+/g, ' ').trim() : '',
+        duplicada: false, sel: false
+      })).filter(l => l.usuario && l.estrelas >= 1 && l.estrelas <= 5);
+      if (!impLinhas.length) throw new Error('Nenhuma avaliação válida encontrada.');
+      document.getElementById('imp-opcoes').style.display = 'block';
+      await marcarDuplicadasAval();
+      autoSelecionarAval();
+    } catch (e) { mostrarToast(e.message || 'Erro ao ler a planilha', 'vermelho'); }
+  }
+
+  async function marcarDuplicadasAval() {
+    const id = document.getElementById('imp-produto').value;
+    const prod = impProdutos.find(p => String(p.id) === id);
+    impLinhas.forEach(l => l.duplicada = false);
+    if (!prod) return;
+    const r = await fetch(`${SUPABASE_REST}/Avaliacoes?select=nome_cliente&produto_nome=eq.${encodeURIComponent(prod.Nome)}`, { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tokenAtual()}` } });
+    const ex = await r.json();
+    const set = new Set((Array.isArray(ex) ? ex : []).map(x => x.nome_cliente));
+    impLinhas.forEach(l => { l.duplicada = set.has(l.usuario); });
+  }
+
+  function autoSelecionarAval() {
+    const n = { 5: +document.getElementById('imp-n5').value || 0, 4: +document.getElementById('imp-n4').value || 0 };
+    const semTexto = document.getElementById('imp-semtexto').checked;
+    impLinhas.forEach(l => l.sel = false);
+    [5, 4].forEach(e => {
+      impLinhas
+        .filter(l => l.estrelas === e && !l.duplicada && (l.texto || semTexto))
+        .sort((a, b) => (!!b.texto - !!a.texto) || (b.data - a.data))
+        .slice(0, n[e]).forEach(l => l.sel = true);
+    });
+    desenharImportAval();
+  }
+
+  function desenharImportAval() {
+    const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+    const ord = impLinhas.map((l, i) => ({ l, i })).sort((a, b) => (b.l.estrelas - a.l.estrelas) || (!!b.l.texto - !!a.l.texto) || (b.l.data - a.l.data));
+    document.getElementById('imp-linhas').innerHTML = ord.map(({ l, i }) => `
+      <tr style="border-top:1px solid var(--cinza2);${l.duplicada ? 'opacity:.5' : ''}">
+        <td style="padding:8px 10px"><input type="checkbox" ${l.sel ? 'checked' : ''} ${l.duplicada ? 'disabled' : ''} onchange="impLinhas[${i}].sel=this.checked;resumoImportAval()"></td>
+        <td style="padding:8px 10px;word-break:break-all">${esc(l.usuario)}${l.duplicada ? ' <span style="font-size:11px;color:#b45309">(já cadastrada)</span>' : ''}</td>
+        <td style="padding:8px 10px;white-space:nowrap">${esc(l.dataTxt)}</td>
+        <td style="padding:8px 10px;color:var(--star);white-space:nowrap">${stars(l.estrelas)}</td>
+        <td style="padding:8px 10px">${l.texto ? esc(l.texto) : '<span style="color:#9ca3af">— sem comentário —</span>'}</td>
+      </tr>`).join('');
+    resumoImportAval();
+  }
+
+  function resumoImportAval() {
+    const sel = impLinhas.filter(l => l.sel);
+    const c = e => sel.filter(l => l.estrelas === e).length;
+    const outras = sel.filter(l => l.estrelas < 4).length;
+    document.getElementById('imp-resumo').textContent = `Selecionadas: ${sel.length} (5★: ${c(5)} · 4★: ${c(4)}${outras ? ' · 3★ ou menos: ' + outras : ''})  —  disponíveis na planilha: ${impLinhas.length}`;
+    document.getElementById('imp-btn').disabled = !sel.length || !document.getElementById('imp-produto').value;
+  }
+
+  async function importarAval() {
+    const prod = impProdutos.find(p => String(p.id) === document.getElementById('imp-produto').value);
+    const sel = impLinhas.filter(l => l.sel && !l.duplicada);
+    if (!prod) { mostrarToast('Escolha o produto!', 'vermelho'); return; }
+    if (!sel.length) return;
+    const btn = document.getElementById('imp-btn'); btn.disabled = true; btn.textContent = 'Importando...';
+    const rows = sel.map(l => ({ nome_cliente: l.usuario, texto: l.texto, estrelas: l.estrelas, produto_nome: prod.Nome, ativo: true }));
+    const res = await fetch(`${SUPABASE_REST}/Avaliacoes`, {
+      method: 'POST',
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${tokenAtual()}`, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      body: JSON.stringify(rows)
+    });
+    btn.textContent = 'Importar selecionadas';
+    if (!res.ok) { btn.disabled = false; mostrarToast('Erro ao importar (' + res.status + ')', 'vermelho'); return; }
+    mostrarToast(rows.length + ' avaliações importadas!', 'verde');
+    fecharImportAval();
     carregarAvaliacoes();
   }
 

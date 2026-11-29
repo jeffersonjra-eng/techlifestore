@@ -147,6 +147,13 @@
     .var-opt .var-preco { font-size:15px; font-weight:800; color:var(--verde-escuro); margin-top:2px; }
     .var-opt .var-cada { font-size:11px; color:#6b7280; margin-top:2px; }
     .var-opt .var-eco { position:absolute; top:-9px; right:8px; background:var(--vermelho); color:#fff; font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; }
+    .voltagem-opt.esgotada, .var-opt.esgotada { opacity:.5; cursor:not-allowed; background:#f3f4f6; }
+    .voltagem-opt.esgotada:hover, .var-opt.esgotada:hover { border-color:var(--cinza2); }
+    .voltagem-opt small, .var-opt .var-esg { display:block; font-size:11px; font-weight:600; color:#b91c1c; margin-top:2px; }
+    .estoque-aviso { font-size:13px; font-weight:700; margin:0 0 14px; display:none; }
+    .estoque-aviso.baixo { display:block; color:#b45309; }
+    .estoque-aviso.zero { display:block; color:#b91c1c; background:#fee2e2; border-radius:10px; padding:10px 14px; }
+    .btn-comprar:disabled { background:#9ca3af; cursor:not-allowed; }
     .voltagem-opt:hover { border-color:var(--verde-claro); }
     .voltagem-opt.selecionada { border-color:var(--verde); background:rgba(22,160,133,0.08); color:var(--verde-escuro); }
 
@@ -235,7 +242,8 @@
           <div class="voltagem-opcoes" id="voltagem-opcoes"></div>
         </div>
 
-        <button class="btn-comprar" onclick="comprar()">🛒 Adicionar ao carrinho</button>
+        <div id="estoque-aviso" class="estoque-aviso" role="status"></div>
+        <button class="btn-comprar" id="btn-comprar" onclick="comprar()">🛒 Adicionar ao carrinho</button>
         <a id="btn-wpp" href="#" target="_blank" class="btn-wpp">💬 Comprar pelo WhatsApp</a>
         <div class="selos selos-claro">
           <div class="selo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><rect x="9" y="10.5" width="6" height="4.5" rx="1"/><path d="M10.5 10.5V9a1.5 1.5 0 013 0v1.5"/></svg><div><b>Site protegido</b><small>Conexão criptografada (SSL)</small></div></div>
@@ -352,9 +360,12 @@
       voltagemConfig = p.voltagem || '';
       if (voltagemConfig === '127V/220V') {
         document.getElementById('voltagem-escolha-wrap').style.display = 'block';
-        document.getElementById('voltagem-opcoes').innerHTML = ['127V', '220V'].map(v =>
-          `<div class="voltagem-opt" onclick="escolherVoltagem('${v}')" id="volt-opt-${v}">${v}</div>`
-        ).join('');
+        document.getElementById('voltagem-opcoes').innerHTML = ['127V', '220V'].map(v => {
+          const e = estoqueVolt(p, v);
+          return (e !== null && e <= 0)
+            ? `<div class="voltagem-opt esgotada" id="volt-opt-${v}" aria-disabled="true">${v}<small>Esgotado</small></div>`
+            : `<div class="voltagem-opt" onclick="escolherVoltagem('${v}')" id="volt-opt-${v}">${v}</div>`;
+        }).join('');
       } else if (voltagemConfig) {
         document.getElementById('voltagem-badge-wrap').innerHTML = `<div class="voltagem-badge">⚡ ${esc(voltagemConfig)}</div>`;
       }
@@ -375,6 +386,13 @@
       }
       renderPrecos();
       carregarPixPct();
+      if (voltagemConfig === '127V/220V') {
+        const livres = ['127V', '220V'].filter(v => { const e = estoqueVolt(p, v); return e === null || e > 0; });
+        if (livres.length === 1) voltagemSelecionada = livres[0];
+        if (voltagemSelecionada) { const o = document.getElementById('volt-opt-' + voltagemSelecionada); if (o) o.classList.add('selecionada'); }
+      }
+      if (variacoes.length) escolherVariacaoValida();
+      atualizarEstoqueUI();
 
       // WhatsApp
       atualizarLinkWpp();
@@ -436,6 +454,9 @@
   function renderizarVariacoes() {
     document.getElementById('variacoes-opcoes').innerHTML = variacoes.map(v => {
       const eco = economiaDe(v);
+      if (variacaoEsgotada(v)) {
+        return `<div class="var-opt esgotada" aria-disabled="true"><div class="var-nome">${esc(v.nome)}</div><div class="var-preco">${brl(v.preco)}</div><div class="var-esg">Indisponível</div></div>`;
+      }
       return `<div class="var-opt${variacaoSel && variacaoSel.id === v.id ? ' selecionada' : ''}" onclick="escolherVariacao('${esc(v.id)}')">
         ${eco ? `<span class="var-eco">-${eco}%</span>` : ''}
         <div class="var-nome">${esc(v.nome)}</div>
@@ -450,6 +471,68 @@
     variacaoSel = v;
     renderizarVariacoes();
     renderPrecos();
+    atualizarLinkWpp();
+    atualizarEstoqueUI();
+  }
+
+  // ---- estoque (null = nao controla) ----
+  function numOuNull(v) { if (v === null || v === undefined || v === '') return null; const n = Math.floor(Number(v)); return isFinite(n) ? Math.max(0, n) : null; }
+  function estoqueVoltDe(p) {
+    let ev = p && p.estoque_voltagem;
+    if (typeof ev === 'string') { try { ev = JSON.parse(ev); } catch (e) { ev = null; } }
+    return ev && typeof ev === 'object' ? ev : null;
+  }
+  function estoqueVolt(p, v) {
+    const ev = estoqueVoltDe(p);
+    if (p && p.voltagem === '127V/220V' && v && ev && numOuNull(ev[v]) !== null) return numOuNull(ev[v]);
+    return numOuNull(p && p.estoque);
+  }
+  function produtoEsgotado(p) {
+    const ev = estoqueVoltDe(p);
+    if (p.voltagem === '127V/220V' && ev && numOuNull(ev['127V']) !== null && numOuNull(ev['220V']) !== null) {
+      return numOuNull(ev['127V']) <= 0 && numOuNull(ev['220V']) <= 0;
+    }
+    const e = numOuNull(p.estoque);
+    return e !== null && e <= 0;
+  }
+  function voltagemAtual() { return voltagemConfig === '127V/220V' ? voltagemSelecionada : (voltagemConfig || null); }
+  function variacaoEsgotada(v) {
+    const e = estoqueVolt(produtoAtual, voltagemAtual());
+    return e !== null && v.unidades > e;
+  }
+  function escolherVariacaoValida() {
+    if (!variacoes.length) return;
+    if (!variacaoSel || variacaoEsgotada(variacaoSel)) {
+      variacaoSel = variacoes.find(v => !variacaoEsgotada(v)) || variacoes[0];
+    }
+    renderizarVariacoes(); renderPrecos(); atualizarLinkWpp();
+  }
+  function unidadesNoCarrinho(volt) {
+    try {
+      return JSON.parse(localStorage.getItem('carrinho') || '[]')
+        .filter(i => i.id == prodId && (i.voltagem || null) === (volt || null))
+        .reduce((t, i) => t + (Number(i.qtd) || 0) * (Number(i.unidades) || 1), 0);
+    } catch (e) { return 0; }
+  }
+  function atualizarEstoqueUI() {
+    const p = produtoAtual; if (!p) return;
+    const aviso = document.getElementById('estoque-aviso');
+    const btn = document.getElementById('btn-comprar');
+    const esgotado = produtoEsgotado(p);
+    const disp = estoqueVolt(p, voltagemAtual());
+    aviso.className = 'estoque-aviso'; aviso.textContent = '';
+    if (esgotado) {
+      aviso.className = 'estoque-aviso zero'; aviso.textContent = 'Produto esgotado no momento.';
+    } else if (disp !== null && disp <= 0) {
+      aviso.className = 'estoque-aviso zero'; aviso.textContent = 'Esta voltagem está esgotada. Escolha a outra.';
+    } else if (disp !== null && disp <= 5) {
+      aviso.className = 'estoque-aviso baixo'; aviso.textContent = 'Restam apenas ' + disp + ' unidade' + (disp === 1 ? '' : 's') + '!';
+    }
+    btn.disabled = esgotado;
+    btn.textContent = esgotado ? 'Esgotado' : '🛒 Adicionar ao carrinho';
+    const wpp = document.getElementById('btn-wpp');
+    wpp.dataset.esgotado = esgotado ? '1' : '';
+    wpp.textContent = esgotado ? '💬 Avise-me quando chegar (WhatsApp)' : '💬 Comprar pelo WhatsApp';
     atualizarLinkWpp();
   }
   function renderPrecos() {
@@ -483,14 +566,18 @@
     document.querySelectorAll('.voltagem-opt').forEach(el => el.classList.remove('selecionada'));
     const opt = document.getElementById('volt-opt-' + v);
     if (opt) opt.classList.add('selecionada');
-    atualizarLinkWpp();
+    if (variacoes.length) escolherVariacaoValida();
+    atualizarEstoqueUI();
   }
 
   function atualizarLinkWpp() {
     const nome = document.getElementById('prod-nome').textContent;
     const sufixoVolt = voltagemConfig === '127V/220V' ? (voltagemSelecionada ? ` (${voltagemSelecionada})` : '') : (voltagemConfig ? ` (${voltagemConfig})` : '');
     const sufixoVar = variacaoSel ? ` - ${variacaoSel.nome}` : '';
-    const msgWpp = encodeURIComponent(`Olá! Tenho interesse no produto: *${nome}${sufixoVar}${sufixoVolt}* por R$ ${prodPreco.toFixed(2).replace('.', ',')}. Podem me ajudar?`);
+    const esg = document.getElementById('btn-wpp').dataset.esgotado === '1';
+    const msgWpp = encodeURIComponent(esg
+      ? `Olá! O produto *${nome}* está esgotado no site. Podem me avisar quando chegar?`
+      : `Olá! Tenho interesse no produto: *${nome}${sufixoVar}${sufixoVolt}* por R$ ${prodPreco.toFixed(2).replace('.', ',')}. Podem me ajudar?`);
     document.getElementById('btn-wpp').href = `https://wa.me/5513978253993?text=${msgWpp}`;
   }
 
@@ -500,6 +587,15 @@
       return;
     }
     const voltagemFinal = voltagemConfig === '127V/220V' ? voltagemSelecionada : (voltagemConfig || null);
+    const disp = estoqueVolt(produtoAtual, voltagemFinal);
+    if (disp !== null) {
+      const un = variacaoSel ? variacaoSel.unidades : 1;
+      const jaTem = unidadesNoCarrinho(voltagemFinal);
+      if (jaTem + un > disp) {
+        alert(disp <= 0 ? 'Este produto está esgotado.' : 'Só temos ' + disp + ' unidade(s) em estoque' + (jaTem ? ' (você já tem ' + jaTem + ' no carrinho).' : '.'));
+        return;
+      }
+    }
     const carrinho = JSON.parse(localStorage.getItem('carrinho') || '[]');
     const variacaoId = variacaoSel ? variacaoSel.id : null;
     const existente = carrinho.find(i => i.id == prodId && (i.voltagem || null) === voltagemFinal && (i.variacao || null) === variacaoId);
@@ -564,7 +660,7 @@
         const iniciais = esc((a.nome_cliente||'?').split(' ').map(n=>n[0]).slice(0,2).join('').toUpperCase());
         return `<div class="aval-card-prod">
           <div class="stars">${stars(a.estrelas||5)}</div>
-          <div class="texto">"${esc(a.texto)}"</div>
+          ${a.texto ? `<div class="texto">"${esc(a.texto)}"</div>` : ''}
           <div class="autor">
             <div class="aval-avatar">${iniciais}</div>
             <div>
