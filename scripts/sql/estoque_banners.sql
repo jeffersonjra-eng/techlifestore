@@ -25,7 +25,8 @@ update public."Pedidos" set estoque_baixado = true where estoque_baixado = false
 
 -- 3) Baixa do estoque quando o pagamento e confirmado ------------------------------
 -- Chamada pelo servidor (Netlify, chave de servico). Idempotente: cada pedido baixa uma vez.
--- Cada item baixa qtd x unidades (ex.: opcao "3 unidades" x 2 = 6 do estoque).
+-- Cada item baixa qtd x unidades do estoque geral (ex.: opcao "3 unidades" x 2 = 6),
+-- a nao ser que a opcao tenha estoque proprio (campo "estoque" dentro de variacoes): ai baixa so a qtd dela.
 create or replace function public.baixar_estoque_pedido(p_ref text)
 returns void
 language plpgsql
@@ -37,6 +38,9 @@ declare
   it jsonb;
   un integer;
   volt text;
+  vars jsonb;
+  idx integer;
+  qv integer;
 begin
   select referencia, itens into ped
     from public."Pedidos"
@@ -49,16 +53,36 @@ begin
         * greatest(1, coalesce(nullif(it->>'unidades', '')::integer, 1));
     volt := nullif(it->>'voltagem', '');
 
-    update public."Produtos" p
-       set estoque = case
-             when p.estoque is not null and not (p.voltagem = '127V/220V' and p.estoque_voltagem is not null and volt is not null and p.estoque_voltagem ? volt)
-             then greatest(0, p.estoque - un)
-             else p.estoque end,
-           estoque_voltagem = case
-             when p.voltagem = '127V/220V' and volt is not null and p.estoque_voltagem is not null and p.estoque_voltagem ? volt
-             then jsonb_set(p.estoque_voltagem, array[volt], to_jsonb(greatest(0, (p.estoque_voltagem->>volt)::integer - un)))
-             else p.estoque_voltagem end
-     where p.id::text = it->>'id';
+    -- Opcao (variacao) com estoque proprio: baixa so a quantidade da opcao.
+    vars := null; idx := null;
+    if nullif(it->>'variacao', '') is not null then
+      select p.variacoes into vars from public."Produtos" p where p.id::text = it->>'id';
+      if vars is not null and jsonb_typeof(vars) = 'array' then
+        select (t.ord - 1)::integer into idx
+          from jsonb_array_elements(vars) with ordinality as t(e, ord)
+         where t.e->>'id' = it->>'variacao'
+         limit 1;
+      end if;
+    end if;
+
+    if idx is not null and jsonb_typeof(vars->idx->'estoque') = 'number' then
+      qv := greatest(1, coalesce(nullif(it->>'qtd', '')::integer, 1));
+      update public."Produtos"
+         set variacoes = jsonb_set(vars, array[idx::text, 'estoque'],
+                                   to_jsonb(greatest(0, (vars->idx->>'estoque')::integer - qv)))
+       where id::text = it->>'id';
+    else
+      update public."Produtos" p
+         set estoque = case
+               when p.estoque is not null and not (p.voltagem = '127V/220V' and p.estoque_voltagem is not null and volt is not null and p.estoque_voltagem ? volt)
+               then greatest(0, p.estoque - un)
+               else p.estoque end,
+             estoque_voltagem = case
+               when p.voltagem = '127V/220V' and volt is not null and p.estoque_voltagem is not null and p.estoque_voltagem ? volt
+               then jsonb_set(p.estoque_voltagem, array[volt], to_jsonb(greatest(0, (p.estoque_voltagem->>volt)::integer - un)))
+               else p.estoque_voltagem end
+       where p.id::text = it->>'id';
+    end if;
   end loop;
 
   update public."Pedidos" set estoque_baixado = true where referencia = p_ref;
