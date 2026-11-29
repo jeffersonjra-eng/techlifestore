@@ -499,7 +499,7 @@
           <button type="button" onclick="adicionarVariacao()" style="flex:1;min-width:140px;padding:10px;border:1.5px dashed #e5e7eb;border-radius:8px;background:#f4f6fa;color:#6b7280;font-size:13px;cursor:pointer">+ Adicionar opção</button>
           <button type="button" onclick="gerarVariacoesUnidades()" style="flex:1;min-width:140px;padding:10px;border:1.5px dashed #e5e7eb;border-radius:8px;background:#f4f6fa;color:#6b7280;font-size:13px;cursor:pointer">⚡ Criar 1, 2 e 3 unidades</button>
         </div>
-        <div style="font-size:11px;color:#9ca3af;margin-top:6px;line-height:1.4">Cada opção tem nome e preço final. "Unidades" é quantos produtos vêm na opção (conta para frete e brinde). Com variações, o preço do produto passa a ser o da 1ª opção e o cliente escolhe na página. Deixe vazio para produto sem variação.</div>
+        <div style="font-size:11px;color:#9ca3af;margin-top:6px;line-height:1.4">Cada opção tem nome e preço final. "Unidades" é quantos produtos vêm na opção (conta para frete e brinde). Com variações, o preço do produto passa a ser o da 1ª opção e o cliente escolhe na página. Deixe vazio para produto sem variação. <b>Estoque</b> da opção: preencha só nas opções que você quer controlar separado (ex.: 0 na trena de 10 m para esgotar só ela). Vazio = sem limite (ou usa o estoque geral do produto).</div>
       </div>
       <div class="form-grupo">
         <label>Status</label>
@@ -928,6 +928,16 @@
         style="width:64px;padding:5px 7px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:13px"></label>`;
   }
   function celulaEstoque(p) {
+    const base = celulaEstoqueBase(p);
+    const vs = Array.isArray(p.variacoes) ? p.variacoes : [];
+    if (!vs.length) return base;
+    return base + '<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb">' + vs.map(v => {
+      const n = v.estoque == null ? null : Number(v.estoque);
+      const nome = String(v.nome || '').slice(0, 14);
+      return `<div style="white-space:nowrap;margin-top:3px">${inputEstoque(p.id, 'var', v.id, v.estoque, esc(nome))}${badgeEstoque(n)}</div>`;
+    }).join('') + '</div>';
+  }
+  function celulaEstoqueBase(p) {
     if (p.voltagem === '127V/220V') {
       const ev = estoqueVoltDe(p) || {};
       return `<div style="white-space:nowrap">${inputEstoque(p.id, 'volt', '127V', ev['127V'], '127V')}${badgeEstoque(ev['127V'] == null ? null : Number(ev['127V']))}</div>
@@ -939,7 +949,10 @@
     const p = produtos.find(x => x.id === id); if (!p) return;
     const v = input.value.trim() === '' ? null : Math.max(0, Math.floor(Number(input.value)) || 0);
     let patch;
-    if (campo === 'volt') {
+    if (campo === 'var') {
+      const novas = (Array.isArray(p.variacoes) ? p.variacoes : []).map(x => x.id === volt ? Object.assign({}, x, { estoque: v }) : x);
+      patch = { variacoes: novas };
+    } else if (campo === 'volt') {
       const ev = Object.assign({}, estoqueVoltDe(p) || {});
       if (v === null) delete ev[volt]; else ev[volt] = v;
       patch = { estoque_voltagem: Object.keys(ev).length ? ev : null };
@@ -983,7 +996,7 @@
     document.getElementById('f-video').value    = p?.video_url || '';
     inicializarFotoSlots(p);
     inicializarVideoSlot(p);
-    variacoesEdicao = Array.isArray(p?.variacoes) ? p.variacoes.map(v => ({ id: v.id, nome: v.nome || '', preco: v.preco || '', unidades: v.unidades || 1 })) : [];
+    variacoesEdicao = Array.isArray(p?.variacoes) ? p.variacoes.map(v => ({ id: v.id, nome: v.nome || '', preco: v.preco || '', unidades: v.unidades || 1, estoque: v.estoque == null ? '' : v.estoque })) : [];
     produtoTinhaVariacoes = Array.isArray(p?.variacoes);
     renderizarVariacoes();
     document.getElementById('modal').classList.add('aberto');
@@ -996,15 +1009,16 @@
   function renderizarVariacoes() {
     const el = document.getElementById('variacoes-lista');
     el.innerHTML = variacoesEdicao.map((v, i) => `
-      <div style="display:grid;grid-template-columns:1fr 100px 80px 32px;gap:8px;align-items:center">
+      <div style="display:grid;grid-template-columns:1fr 90px 64px 76px 32px;gap:8px;align-items:center">
         <input type="text" value="${esc(v.nome)}" placeholder="Ex.: 2 unidades" oninput="variacoesEdicao[${i}].nome=this.value" style="padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;width:100%">
         <input type="number" step="0.01" min="0" value="${esc(v.preco)}" placeholder="Preço R$" oninput="variacoesEdicao[${i}].preco=this.value" style="padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;width:100%">
         <input type="number" step="1" min="1" max="99" value="${esc(v.unidades)}" title="Unidades na opção" placeholder="Un." oninput="variacoesEdicao[${i}].unidades=this.value" style="padding:10px 12px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;width:100%">
+        ${temColunaEstoque() ? `<input type="number" step="1" min="0" value="${esc(v.estoque == null ? '' : v.estoque)}" title="Estoque só desta opção. Vazio = usa o estoque geral do produto" placeholder="∞" oninput="variacoesEdicao[${i}].estoque=this.value" style="padding:10px 8px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:14px;width:100%">` : '<span></span>'}
         <button type="button" onclick="removerVariacao(${i})" title="Remover" style="border:none;background:#fef2f2;color:#c0392b;border-radius:8px;height:38px;cursor:pointer;font-size:16px">×</button>
-      </div>`).join('') + (variacoesEdicao.length ? '<div style="display:grid;grid-template-columns:1fr 100px 80px 32px;gap:8px;font-size:10px;color:#9ca3af;margin-top:-4px"><span>Nome da opção</span><span>Preço final</span><span>Unidades</span><span></span></div>' : '');
+      </div>`).join('') + (variacoesEdicao.length ? '<div style="display:grid;grid-template-columns:1fr 90px 64px 76px 32px;gap:8px;font-size:10px;color:#9ca3af;margin-top:-4px"><span>Nome da opção</span><span>Preço final</span><span>Unidades</span><span>' + (temColunaEstoque() ? 'Estoque' : '') + '</span><span></span></div>' : '');
   }
   function adicionarVariacao() {
-    variacoesEdicao.push({ id: novoIdVariacao(), nome: '', preco: '', unidades: 1 });
+    variacoesEdicao.push({ id: novoIdVariacao(), nome: '', preco: '', unidades: 1, estoque: '' });
     renderizarVariacoes();
   }
   function removerVariacao(i) { variacoesEdicao.splice(i, 1); renderizarVariacoes(); }
@@ -1020,7 +1034,8 @@
       id: v.id || novoIdVariacao(),
       nome: String(v.nome || '').trim(),
       preco: Math.round((parseFloat(v.preco) || 0) * 100) / 100,
-      unidades: Math.max(1, parseInt(v.unidades, 10) || 1)
+      unidades: Math.max(1, parseInt(v.unidades, 10) || 1),
+      estoque: (v.estoque === '' || v.estoque == null || isNaN(parseInt(v.estoque, 10))) ? null : Math.max(0, parseInt(v.estoque, 10))
     }));
     return lista;
   }

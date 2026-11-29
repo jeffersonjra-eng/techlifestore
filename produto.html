@@ -444,7 +444,7 @@
     if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = null; } }
     if (!Array.isArray(v)) return [];
     return v.filter(x => x && /^[A-Za-z0-9_-]{1,40}$/.test(String(x.id)) && String(x.nome || '').trim() && Number(x.preco) > 0)
-      .map(x => ({ id: String(x.id), nome: String(x.nome).trim(), preco: Number(x.preco), unidades: Math.max(1, Math.floor(Number(x.unidades)) || 1) }));
+      .map(x => ({ id: String(x.id), nome: String(x.nome).trim(), preco: Number(x.preco), unidades: Math.max(1, Math.floor(Number(x.unidades)) || 1), estoque: numOuNull(x.estoque) }));
   }
   const brl = n => 'R$ ' + Number(n).toFixed(2).replace('.', ',');
   function economiaDe(v) {
@@ -487,7 +487,7 @@
     if (p && p.voltagem === '127V/220V' && v && ev && numOuNull(ev[v]) !== null) return numOuNull(ev[v]);
     return numOuNull(p && p.estoque);
   }
-  function produtoEsgotado(p) {
+  function produtoEsgotadoBase(p) {
     const ev = estoqueVoltDe(p);
     if (p.voltagem === '127V/220V' && ev && numOuNull(ev['127V']) !== null && numOuNull(ev['220V']) !== null) {
       return numOuNull(ev['127V']) <= 0 && numOuNull(ev['220V']) <= 0;
@@ -495,8 +495,14 @@
     const e = numOuNull(p.estoque);
     return e !== null && e <= 0;
   }
+  function produtoEsgotado(p) {
+    const vars = listaVariacoes(p);
+    if (vars.length) return vars.every(v => v.estoque !== null ? v.estoque <= 0 : (produtoEsgotadoBase(p) || (estoqueVolt(p, null) !== null && v.unidades > estoqueVolt(p, null))));
+    return produtoEsgotadoBase(p);
+  }
   function voltagemAtual() { return voltagemConfig === '127V/220V' ? voltagemSelecionada : (voltagemConfig || null); }
   function variacaoEsgotada(v) {
+    if (v.estoque !== null) return v.estoque <= 0;
     const e = estoqueVolt(produtoAtual, voltagemAtual());
     return e !== null && v.unidades > e;
   }
@@ -514,17 +520,25 @@
         .reduce((t, i) => t + (Number(i.qtd) || 0) * (Number(i.unidades) || 1), 0);
     } catch (e) { return 0; }
   }
+  // Opcao com estoque proprio: quantas dela ja estao no carrinho (em qualquer voltagem).
+  function qtdOpcaoNoCarrinho(varId) {
+    try {
+      return JSON.parse(localStorage.getItem('carrinho') || '[]')
+        .filter(i => i.id == prodId && (i.variacao || null) === varId)
+        .reduce((t, i) => t + (Number(i.qtd) || 0), 0);
+    } catch (e) { return 0; }
+  }
   function atualizarEstoqueUI() {
     const p = produtoAtual; if (!p) return;
     const aviso = document.getElementById('estoque-aviso');
     const btn = document.getElementById('btn-comprar');
     const esgotado = produtoEsgotado(p);
-    const disp = estoqueVolt(p, voltagemAtual());
+    const disp = (variacaoSel && variacaoSel.estoque !== null) ? variacaoSel.estoque : estoqueVolt(p, voltagemAtual());
     aviso.className = 'estoque-aviso'; aviso.textContent = '';
     if (esgotado) {
       aviso.className = 'estoque-aviso zero'; aviso.textContent = 'Produto esgotado no momento.';
     } else if (disp !== null && disp <= 0) {
-      aviso.className = 'estoque-aviso zero'; aviso.textContent = 'Esta voltagem está esgotada. Escolha a outra.';
+      aviso.className = 'estoque-aviso zero'; aviso.textContent = (variacaoSel && variacaoSel.estoque !== null) ? 'Esta opção está esgotada. Escolha outra.' : 'Esta voltagem está esgotada. Escolha a outra.';
     } else if (disp !== null && disp <= 5) {
       aviso.className = 'estoque-aviso baixo'; aviso.textContent = 'Restam apenas ' + disp + ' unidade' + (disp === 1 ? '' : 's') + '!';
     }
@@ -587,13 +601,21 @@
       return;
     }
     const voltagemFinal = voltagemConfig === '127V/220V' ? voltagemSelecionada : (voltagemConfig || null);
-    const disp = estoqueVolt(produtoAtual, voltagemFinal);
-    if (disp !== null) {
-      const un = variacaoSel ? variacaoSel.unidades : 1;
-      const jaTem = unidadesNoCarrinho(voltagemFinal);
-      if (jaTem + un > disp) {
-        alert(disp <= 0 ? 'Este produto está esgotado.' : 'Só temos ' + disp + ' unidade(s) em estoque' + (jaTem ? ' (você já tem ' + jaTem + ' no carrinho).' : '.'));
+    if (variacaoSel && variacaoSel.estoque !== null) {
+      const jaOpcao = qtdOpcaoNoCarrinho(variacaoSel.id);
+      if (jaOpcao + 1 > variacaoSel.estoque) {
+        alert(variacaoSel.estoque <= 0 ? 'Esta opção está esgotada.' : 'Só temos ' + variacaoSel.estoque + ' unidade(s) desta opção em estoque' + (jaOpcao ? ' (você já tem ' + jaOpcao + ' no carrinho).' : '.'));
         return;
+      }
+    } else {
+      const disp = estoqueVolt(produtoAtual, voltagemFinal);
+      if (disp !== null) {
+        const un = variacaoSel ? variacaoSel.unidades : 1;
+        const jaTem = unidadesNoCarrinho(voltagemFinal);
+        if (jaTem + un > disp) {
+          alert(disp <= 0 ? 'Este produto está esgotado.' : 'Só temos ' + disp + ' unidade(s) em estoque' + (jaTem ? ' (você já tem ' + jaTem + ' no carrinho).' : '.'));
+          return;
+        }
       }
     }
     const carrinho = JSON.parse(localStorage.getItem('carrinho') || '[]');

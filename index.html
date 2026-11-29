@@ -438,7 +438,7 @@
     // ── PRODUTOS ──
     // Produto sem nenhuma unidade (null = nao controla estoque)
     function numEst(v) { if (v === null || v === undefined || v === '') return null; var n = Math.floor(Number(v)); return isFinite(n) ? Math.max(0, n) : null; }
-    function produtoEsgotado(p) {
+    function produtoEsgotadoBase(p) {
       var ev = p.estoque_voltagem;
       if (typeof ev === 'string') { try { ev = JSON.parse(ev); } catch (e) { ev = null; } }
       if (p.voltagem === '127V/220V' && ev && numEst(ev['127V']) !== null && numEst(ev['220V']) !== null) {
@@ -446,6 +446,20 @@
       }
       var e = numEst(p.estoque);
       return e !== null && e <= 0;
+    }
+    function produtoEsgotado(p) {
+      var vs = p.variacoes;
+      if (typeof vs === 'string') { try { vs = JSON.parse(vs); } catch (e) { vs = null; } }
+      if (Array.isArray(vs) && vs.length) {
+        return vs.every(function (v) {
+          var own = numEst(v && v.estoque);
+          if (own !== null) return own <= 0;
+          var un = Math.max(1, Math.floor(Number(v && v.unidades)) || 1);
+          var g = numEst(p.estoque);
+          return produtoEsgotadoBase(p) || (g !== null && un > g);
+        });
+      }
+      return produtoEsgotadoBase(p);
     }
 
     function produtoCardHTML(p) {
